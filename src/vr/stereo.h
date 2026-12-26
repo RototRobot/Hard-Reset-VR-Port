@@ -1,0 +1,32 @@
+#pragma once
+// Two complete engine renders per frame, one per eye.
+//
+// The render thread draws a frame with one call, RenderFrame(flags) at
+// 0x975880, from the render camera at 0xDCCA70. The engine's own tiled
+// screenshot code (0x978780) calls it repeatedly with changed matrices, and
+// we do the same once per eye, with the headset's poses and lenses.
+
+#include <d3d9.h>
+
+namespace hrvr
+{
+    // Patches the RenderFrame call site after checking its bytes.
+    void stereo_install();
+    // From the proxy's Present, before the real one, when a headset is used.
+    void stereo_present(IDirect3DDevice9* dev, HWND wnd);
+    // From SetVertexShaderConstantF: may point `v` at `room`, which holds as
+    // many registers as `count`.
+    void stereo_vs_constants(const float** v, unsigned first, unsigned count,
+                             float* room);
+    // From SetPixelShaderConstantF, the same way; `caller` is the game's code.
+    void stereo_ps_constants(const float** v, unsigned first, unsigned count,
+                             float* room, const void* caller);
+    // Before DrawPrimitive on the real device: puts full-screen effects and
+    // the crosshair where they belong.
+    void stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
+                     UINT prims);
+    // From SetScissorRect: may change the rectangle.
+    void stereo_scissor(RECT* r);
+    // Before a device Reset: our targets live in the default pool.
+    void stereo_release();
+}

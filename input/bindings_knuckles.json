@@ -1,0 +1,191 @@
+{
+  "controller_type": "knuckles",
+  "description": "Hard Reset VR -- Valve Index controllers",
+  "name": "Hard Reset VR",
+  "bindings": {
+    "/actions/hrvr": {
+      "sources": [
+        {
+          "path": "/user/hand/left/input/thumbstick",
+          "mode": "joystick",
+          "inputs": {
+            "position": {
+              "output": "/actions/hrvr/in/stick_left"
+            },
+            "click": {
+              "output": "/actions/hrvr/in/stick_click_left"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trigger",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/hrvr/in/trigger_left"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/trigger_touch_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/squeeze_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/a",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/primary_left"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/b",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/secondary_left"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trackpad",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/trackpad_left"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/thumbstick",
+          "mode": "joystick",
+          "inputs": {
+            "position": {
+              "output": "/actions/hrvr/in/stick_right"
+            },
+            "click": {
+              "output": "/actions/hrvr/in/stick_click_right"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trigger",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/hrvr/in/trigger_right"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/trigger_touch_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/squeeze_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/a",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/primary_right"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/b",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/secondary_right"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trackpad",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hrvr/in/trackpad_right"
+            },
+            "touch": {
+              "output": "/actions/hrvr/in/thumb_touch_right"
+            }
+          }
+        }
+      ],
+      "poses": [
+        {
+          "output": "/actions/hrvr/in/hand_left",
+          "path": "/user/hand/left/pose/grip"
+        },
+        {
+          "output": "/actions/hrvr/in/hand_xr_left",
+          "path": "/user/hand/left/pose/openxr_grip"
+        },
+        {
+          "output": "/actions/hrvr/in/hand_right",
+          "path": "/user/hand/right/pose/grip"
+        },
+        {
+          "output": "/actions/hrvr/in/hand_xr_right",
+          "path": "/user/hand/right/pose/openxr_grip"
+        },
+        {
+          "output": "/actions/hrvr/in/hand_tip_left",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/hrvr/in/hand_tip_right",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/hrvr/out/haptic_left",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/hrvr/out/haptic_right",
+          "path": "/user/hand/right/output/haptic"
+        }
+      ]
+    }
+  }
+}

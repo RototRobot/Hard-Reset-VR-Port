@@ -1,0 +1,196 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "hpmotioncontroller",
+      "binding_url": "bindings_hpmotioncontroller.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    },
+    {
+      "controller_type": "holographic_controller",
+      "binding_url": "bindings_holographic_controller.json"
+    },
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings_frame_controller.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/hrvr/in/stick_left",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/hrvr/in/trigger_left",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/hrvr/in/squeeze_left",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hrvr/in/stick_click_left",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hrvr/in/primary_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/secondary_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/trackpad_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/menu_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/trigger_touch_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/thumb_touch_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_left",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_xr_left",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_tip_left",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/out/haptic_left",
+      "type": "vibration",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/stick_right",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/hrvr/in/trigger_right",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/hrvr/in/squeeze_right",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hrvr/in/stick_click_right",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hrvr/in/primary_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/secondary_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/trackpad_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/menu_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/trigger_touch_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/thumb_touch_right",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_right",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_xr_right",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/in/hand_tip_right",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/hrvr/out/haptic_right",
+      "type": "vibration",
+      "requirement": "optional"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/hrvr",
+      "usage": "single"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/hrvr": "Hard Reset VR",
+      "/actions/hrvr/in/stick_left": "stick left",
+      "/actions/hrvr/in/trigger_left": "trigger left",
+      "/actions/hrvr/in/squeeze_left": "squeeze left",
+      "/actions/hrvr/in/stick_click_left": "stick click left",
+      "/actions/hrvr/in/primary_left": "primary left",
+      "/actions/hrvr/in/secondary_left": "secondary left",
+      "/actions/hrvr/in/trackpad_left": "trackpad left",
+      "/actions/hrvr/in/menu_left": "menu left",
+      "/actions/hrvr/in/trigger_touch_left": "trigger touch left",
+      "/actions/hrvr/in/thumb_touch_left": "thumb touch left",
+      "/actions/hrvr/in/hand_left": "hand left",
+      "/actions/hrvr/in/hand_xr_left": "hand xr left",
+      "/actions/hrvr/out/haptic_left": "haptic left",
+      "/actions/hrvr/in/stick_right": "stick right",
+      "/actions/hrvr/in/trigger_right": "trigger right",
+      "/actions/hrvr/in/squeeze_right": "squeeze right",
+      "/actions/hrvr/in/stick_click_right": "stick click right",
+      "/actions/hrvr/in/primary_right": "primary right",
+      "/actions/hrvr/in/secondary_right": "secondary right",
+      "/actions/hrvr/in/trackpad_right": "trackpad right",
+      "/actions/hrvr/in/menu_right": "menu right",
+      "/actions/hrvr/in/trigger_touch_right": "trigger touch right",
+      "/actions/hrvr/in/thumb_touch_right": "thumb touch right",
+      "/actions/hrvr/in/hand_right": "hand right",
+      "/actions/hrvr/in/hand_xr_right": "hand xr right",
+      "/actions/hrvr/out/haptic_right": "haptic right",
+      "/actions/hrvr/in/hand_tip_left": "pointing left",
+      "/actions/hrvr/in/hand_tip_right": "pointing right"
+    }
+  ]
+}

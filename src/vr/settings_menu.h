@@ -1,0 +1,28 @@
+#pragma once
+// The settings menu: a Dear ImGui window on a panel in the room, worked with
+// the pointing hand. Changes apply at once and go straight into hrvr.ini.
+
+#include "vr_session.h"
+
+namespace hrvr
+{
+    // Open: the game gets nothing from the controllers.
+    bool menu_open();
+    // The vignette's slider is being dragged: show it.
+    bool menu_vignette();
+    // The pause button was tapped, for as long as the game needs to see it.
+    bool menu_pause_pressed();
+    // Render thread, once per frame, with the poses the eyes were drawn with.
+    // Reads the buttons that open and close it; true when there is a panel.
+    bool menu_frame(IDirect3DDevice9* dev, const VrView& v);
+
+    struct MenuPanel
+    {
+        IDirect3DTexture9* picture;     // premultiplied alpha
+        float corner[4][3];             // TL, TR, BL, BR in tracking space
+        float laser[2][3];              // from the hand to where it points
+        bool has_laser, hit;
+    };
+    const MenuPanel& menu_panel();
+    void menu_release();
+}

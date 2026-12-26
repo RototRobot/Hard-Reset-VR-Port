@@ -1,0 +1,27 @@
+# Built files
+/build/
+/dxvk-hrvr/build-win32/
+/release/
+__pycache__/
+
+# Working notes and research, kept on this PC only
+/HANDOVER.md
+/FINDINGS.md
+/research/
+/tools/*
+!/tools/gen_proxy.py
+
+# Never the game's own files, or what a run leaves behind
+hardreset*.exe
+hrvr_capture/
+hrvr.log*
+*.dmp
+*.bmp
+
+# Editors and local settings
+.vs/
+.vscode/
+.claude/
+CLAUDE.md
+Thumbs.db
+desktop.ini

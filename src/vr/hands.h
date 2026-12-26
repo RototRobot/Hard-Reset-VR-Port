@@ -1,0 +1,28 @@
+#pragma once
+// The gun in the player's hand.
+//
+// The player is a chain of transform nodes: body (yaw) > head (eye height,
+// pitch) > camera, gun and the 3D gauge. We put the head node where the hand
+// holds the gun. The gun, its shots and flashes and the game's own camera all
+// follow, and the headset's view is anchored to the body instead.
+
+#include "vr_math.h"
+
+namespace hrvr
+{
+    bool hands_install();
+
+    // Game thread, before the camera reads its node: the body may have moved
+    // since the hand was placed.
+    void hands_before_camera();
+    // Game thread, once the frame's camera is known: finds the player's nodes.
+    // Returns whether the hand holds the gun, and then the frame the headset
+    // is placed in (level, at the player's eyes).
+    bool hands_frame(const unsigned char* camera, Mat base);
+    // Where the gun is pointing: the crosshair goes there.
+    bool hands_aim(float point[3]);
+    // After the frame's snapshot: the next frame takes a new hand pose.
+    void hands_next();
+    // GetTickCount of the last snap turn; 0 = none yet.
+    unsigned long hands_snapped();
+}

@@ -1,0 +1,34 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "hpmotioncontroller",
+      "binding_url": "bindings_buttons_hp.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/buttons/in/menu_left",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/buttons/in/menu_right",
+      "type": "boolean",
+      "requirement": "optional"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/buttons",
+      "usage": "leftright"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/buttons": "Hard Reset VR menu buttons",
+      "/actions/buttons/in/menu_left": "Pause (left)",
+      "/actions/buttons/in/menu_right": "Pause (right)"
+    }
+  ]
+}

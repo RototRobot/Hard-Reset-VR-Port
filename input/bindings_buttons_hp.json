@@ -1,0 +1,29 @@
+{
+  "controller_type": "hpmotioncontroller",
+  "description": "Hard Reset VR -- the menu buttons",
+  "name": "Hard Reset VR menu buttons",
+  "bindings": {
+    "/actions/buttons": {
+      "sources": [
+        {
+          "path": "/user/hand/left/input/application_menu",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/buttons/in/menu_left"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/application_menu",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/buttons/in/menu_right"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

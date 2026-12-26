@@ -37,6 +37,7 @@ You need your own copy of the game: [Hard Reset on Steam](https://store.steampow
 - A graphics card with Vulkan 1.3 and a current driver
 
 ## Install
+**[Download the latest version here](https://github.com/RototRobot/Hard-Reset-VR-Port/releases)**: get the `HardResetVR` zip, not "Source code".
 1. In Steam: right-click Hard Reset, Manage, Browse local files.
 2. Extract everything in the zip into that folder, beside `hardreset.exe`. No original file is replaced.
 3. Start the headset, then **`hrvr_launcher.exe`** in that folder,

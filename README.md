@@ -40,8 +40,18 @@ You need your own copy of the game: [Hard Reset on Steam](https://store.steampow
 **[Download the latest version here](https://github.com/RototRobot/Hard-Reset-VR-Port/releases)**: get the `HardResetVR` zip, not "Source code".
 1. In Steam: right-click Hard Reset, Manage, Browse local files.
 2. Extract everything in the zip into that folder, beside `hardreset.exe`. No original file is replaced.
-3. Start the headset, then **`hrvr_launcher.exe`** in that folder,
-   not Steam's Play button.
+3. Start through the launcher
+
+**Steam:** right-click the game → Properties → Launch Options:
+
+```
+"C:\Program Files (x86)\Steam\steamapps\common\HardReset\hardreset_vr.exe" %command% 
+```
+
+Adjust the path if your library is elsewhere, then launch from Steam as usual.
+
+**GOG:** start your VR runtime, then run `hardreset_vr.exe` from
+the game folder.
 
 The launcher makes `hardreset_vr.exe`, a copy of your own game program that may use more memory.
 To remove the mod, run `hrvr_uninstall.bat` in the game folder. Saves are the game's own and stay.

@@ -3,7 +3,11 @@
 // anywhere along the barrel, and from then on the line between the two hands
 // aims it. The wrist only rolls it.
 
+#ifdef HRVR_D3D11       // Hard Reset Redux
+#include "../redux/redux.h"
+#else
 #include "vr_session.h"
+#endif
 
 namespace hrvr
 {

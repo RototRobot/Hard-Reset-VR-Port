@@ -53,6 +53,7 @@ namespace hrvr
     // Makes where the player looks the middle, at the next frame; and how
     // often that has happened.
     void vr_recentre();
+    void vr_step_in();          // the middle under the head, facing as before
     unsigned vr_recentres();
     // Rumble until the next call, 0..1. Any thread.
     void vr_rumble(float strength);

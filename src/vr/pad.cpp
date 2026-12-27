@@ -2,6 +2,7 @@
 #include "camera.h"
 #include "dev_command.h"
 #include "menu_buttons.h"
+#include "script.h"
 #include "settings_menu.h"
 #include "vr_session.h"
 #include "weapon_wheel.h"
@@ -135,19 +136,20 @@ namespace hrvr
 
         void fill(const VrInput& in, Pad& p)
         {
-            // Hands by what they do: the gun hand turns and fires.
+            // Hands by what they do.
             const int gun = config().left_handed ? 0 : 1, off = 1 - gun;
             const int walk = vr_move_hand(), turn = 1 - walk;
+            // A and B are over the turning stick, X and Y over the walking one.
             p.lx = axis(in.stick[walk][0]);
             p.ly = axis(in.stick[walk][1]);
             p.right_trigger = trigger(in.trigger[gun]);
             p.left_trigger = trigger(in.trigger[off]);
             WORD b = 0;
-            if (in.primary[gun]) b |= A;
+            if (in.primary[turn]) b |= A;
             // B, X and Y do not go to the game as they are: see get_state.
-            if (in.secondary[gun]) b |= B;
-            if (in.secondary[off]) b |= Y;
-            if (in.primary[off] && !menu_buttons_missing()) b |= X;
+            if (in.secondary[turn]) b |= B;
+            if (in.secondary[walk]) b |= Y;
+            if (in.primary[walk] && !menu_buttons_missing()) b |= X;
             if (in.click[walk]) b |= LThumb;
             if (in.click[turn]) b |= RThumb;
             if (menu_pause_pressed()) b |= Start;
@@ -175,7 +177,20 @@ namespace hrvr
             State real{};
             const DWORD r = g_get(user, &real);
             if (user == 0)
+            {
                 dev_command_frame(&run_command);
+                if (camera_in_game() && wheel_asks())
+                {
+                    int slot = 0;
+                    const int owned = script_owned(&slot);
+                    if (owned >= 0)
+                        wheel_owned(owned);
+                    // While guns change over ours is the newer knowledge.
+                    if ((slot == 1 || slot == 2) && (!g_held || GetTickCount() - g_took > kUp))
+                        g_held = slot;
+                    wheel_drawn(g_held ? g_held : 1);
+                }
+            }
             const VrInput in = vr_input();
             if (user != 0 || !in.active || !config().controls)
             {
@@ -213,7 +228,7 @@ namespace hrvr
                 took(g_held ? 3 - g_held : 0);
             }
             b_down = b;
-            // The off hand's two buttons, a tap and a hold each.
+            // The walking hand's two buttons, a tap and a hold each.
             static Dual x_button, y_button;
             const int x = x_button((p.buttons & X) != 0);
             const int y = y_button((p.buttons & Y) != 0);

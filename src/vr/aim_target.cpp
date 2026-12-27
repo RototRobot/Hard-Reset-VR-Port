@@ -1,5 +1,7 @@
 #include "aim_target.h"
+#ifndef HRVR_D3D11
 #include "hands.h"
+#endif
 
 #include "../common/config.h"
 #include "../common/log.h"

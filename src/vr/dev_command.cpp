@@ -168,6 +168,15 @@ namespace hrvr
             c.fake_off_primary = b != 0;
             c.fake_off_trigger = t;
         }
+        else if (sscanf_s(line, "look %f", &x) == 1)
+            config_edit().fake_yaw = x;
+        else if (sscanf_s(line, "head %f %f", &x, &z) == 2)
+        {
+            config_edit().fake_head[0] = x;
+            config_edit().fake_head[1] = z;
+        }
+        else if (strcmp(line, "reload") == 0)
+            load_config();
         else
             dev_queue(line);
     }

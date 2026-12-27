@@ -1,7 +1,11 @@
 #include "two_hands.h"
+#ifdef HRVR_D3D11
+#include "xr_runtime.h"
+#else
 #include "camera.h"
 #include "hands.h"
 #include "settings_menu.h"
+#endif
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -85,6 +89,16 @@ namespace hrvr
                 xr_input_haptic(hand, 0.04f, 0.0f, strength);
         }
 
+        // The hand holds a gun, and nothing is in front of the world.
+        bool gun_in_play()
+        {
+#ifdef HRVR_D3D11
+            return camera_playing() && hands_on() && !hands_sword() && !settings_open();
+#else
+            return camera_in_game() && !camera_loading() && !menu_open();
+#endif
+        }
+
         void let_go(const char* why)
         {
             if (g_held)
@@ -109,8 +123,7 @@ namespace hrvr
         if (!down)
             g_grip = false;
         const bool play = v.valid && in.active && config().controls &&
-            config().two_handed && camera_in_game() && !camera_loading() &&
-            !menu_open();
+            config().two_handed && gun_in_play();
         if (!play)
         {
             let_go("not in play");

@@ -3,7 +3,11 @@
 // player aims at. That gives the gun's angle, from how the hand is held; or,
 // with the crosshair uncoupled, the crosshair's, from where the barrel points.
 
+#ifdef HRVR_D3D11       // Hard Reset Redux
+#include "../redux/redux.h"
+#else
 #include "vr_session.h"
+#endif
 
 namespace hrvr
 {

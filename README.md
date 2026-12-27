@@ -1,7 +1,17 @@
 # Hard Reset VR Mod
 
-A VR mod for the original **Hard Reset** on Steam (app 98400): full stereo 3D, head tracking, and the gun
-in your hand with motion controllers. It does **not** work with Hard Reset Redux.
+A VR mod for **Hard Reset** (the original game, Extended Edition) and **Hard Reset Redux**: full stereo 3D, head
+tracking, and the gun in your hand with motion controllers.
+
+Each game has its own download. Both have the same VR settings and nearly the same controls.
+
+| Your game | Download | Made for |
+| --- | --- | --- |
+| Hard Reset (Extended Edition) | `HardResetExtendedVR` zip | Steam, version 1.51 |
+| Hard Reset Redux | `HardResetReduxVR` zip | GOG, 64-bit |
+
+The **Steam version of Redux has not been tried**. If its program differs from GOG's, the mod leaves it alone and the game starts
+without VR; `hrvr.log` in the game folder then says so.
 
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -29,18 +39,26 @@ of robots, and scenery that explodes or electrocutes whatever stands near it. Yo
 NRG, and each one unfolds into several different guns as you upgrade it. The Extended Edition on Steam includes the
 Exile expansion.
 
-You need your own copy of the game: [Hard Reset on Steam](https://store.steampowered.com/app/98400).
+**Hard Reset Redux** is the 2016 remake of the same game: reworked levels and enemies, a dash, and a katana. In VR you swing the
+katana with your arm.
+
+You need your own copy of the game: [Hard Reset on Steam](https://store.steampowered.com/app/98400), or
+[Hard Reset Redux on GOG](https://www.gog.com/game/hard_reset_redux).
 
 ## You need
-- Hard Reset, original Steam version 1.51 (Extended Edition), installed and started once without the mod
+- One of the two games from the table above, installed and started once without the mod
 - A PC VR headset with motion controllers that have sticks, through OpenXR or SteamVR
-- A graphics card with Vulkan 1.3 and a current driver
+- For the original game: a graphics card with Vulkan 1.3 and a current driver. Redux does not need Vulkan
 
 ## Install
-**[Download the latest version here](https://github.com/RototRobot/Hard-Reset-VR-Port/releases)**: get the `HardResetVR` zip, not "Source code".
+**[Download the latest version here](https://github.com/RototRobot/Hard-Reset-VR-Port/releases)**: get the zip for your game,
+not "Source code". The two zips do not work in each other's game.
+
+### Hard Reset (Extended Edition)
 1. In Steam: right-click Hard Reset, Manage, Browse local files.
 2. Extract everything in the zip into that folder, beside `hardreset.exe`. No original file is replaced.
-3. Start through the launcher
+3. Start your headset software, then run `hrvr_launcher.exe` in that folder once. It makes `hardreset_vr.exe` and starts the game.
+   From then on, start it like this:
 
 **Steam:** right-click the game → Properties → Launch Options:
 
@@ -53,10 +71,20 @@ Adjust the path if your library is elsewhere, then launch from Steam as usual.
 **GOG:** start your VR runtime, then run `hardreset_vr.exe` from
 the game folder.
 
-The launcher makes `hardreset_vr.exe`, a copy of your own game program that may use more memory.
-To remove the mod, run `hrvr_uninstall.bat` in the game folder. Saves are the game's own and stay.
+`hardreset_vr.exe` is a copy of your own game program that may use more memory. If the game is ever updated, run
+`hrvr_launcher.exe` once more.
 
-### Optional: skip the intro videos
+### Hard Reset Redux
+1. In GOG Galaxy: select Hard Reset Redux, the settings button beside Play, Manage installation, Show folder.
+2. Extract everything in the zip into that folder, beside `hr.x64.exe`. No original file is replaced.
+3. Start your headset software, then start the game as usual. There is no extra launcher.
+
+To play without VR for a while, set `enabled = 0` under `[vr]` in `hrvr.ini`.
+
+### Removing the mod
+Run `hrvr_uninstall.bat` in the game folder. Saves are the game's own and stay.
+
+### Optional, original game: skip the intro videos
 1. Quit the game and open its `data` folder.
 2. Copy `data_10_misc.bin` to somewhere outside the game folder, as a backup.
 3. Open `data_10_misc.bin` with [7-Zip](https://www.7-zip.org/) (right-click, 7-Zip, Open archive).
@@ -64,7 +92,7 @@ To remove the mod, run `hrvr_uninstall.bat` in the game folder. Saves are the ga
 
 To get the videos back, put your backup in place again, or let Steam verify the game's files.
 
-### Optional: stop the administrator prompt at every start
+### Optional, original game: stop the administrator prompt at every start
 > [!NOTE]
 > **This prompt does not come from the mod.** The unmodded game does it too, and the mod never asks for administrator
 > rights. You can leave it alone: the mod plays the same with the prompt as without it.
@@ -87,24 +115,38 @@ To undo it:
 reg delete "HKLM\SOFTWARE\WOW6432Node\Valve\Steam\Apps\98400" /v directx /f
 ```
 
-## Controls (right-handed; left-handed mirrors the hands)
-| Button | Does |
-| --- | --- |
-| Right trigger / left trigger | Fire / second fire |
-| Left stick / right stick | Walk / turn |
-| Left stick click, hold | Sprint; recentre the view |
-| Right stick up, down | Next, previous weapon mode |
-| Left grip / right grip | CLN / NRG weapon: tap takes it, hold for its modes, point with the turning stick |
-| Left grip at the front of the gun | Hold the gun with both hands |
-| A | Jump |
-| B | Take the CLN weapon |
-| X, hold | Way to the goal; quick save |
-| Y, hold | PDA; objectives |
-| Left menu button, hold | Pause; **VR settings** |
-| Right menu button | Objectives |
+## Controls
+| Button | Hard Reset | Redux, where it differs |
+| --- | --- | --- |
+| Right trigger / left trigger | Fire / second fire | |
+| Left stick / right stick | Walk / turn | |
+| Left stick click | Sprint | Dash, the way the stick is pushed |
+| Left stick click, hold | Recentre the view | Either stick, held in without pushing it |
+| Right stick click | | Flashlight |
+| Right stick up, down | Next, previous weapon mode | |
+| Left grip / right grip, tap | Take the CLN / NRG weapon | |
+| Left grip / right grip, hold | That weapon's modes; point with the turning stick | One wheel with every weapon, katana in the middle |
+| Other hand's grip at the front of the gun | Hold the gun with both hands | |
+| A | Jump | Jump; use terminals |
+| B | Change over to the other weapon | Hold: katana |
+| X, hold | Way to the goal; quick save | |
+| Y, hold | PDA; objectives | |
+| Left menu button, hold | Pause; **VR settings** | |
+| Both sticks clicked in, hold | **VR settings** | A short click pauses |
+| Right menu button | Objectives | |
+
+**Katana (Redux):** swing your arm, or pull a trigger. How hard you must swing and the angle of the blade are on the Katana page
+of VR settings, which can also give you the katana from the start.
+
+**Left-handed:** the gun, both triggers and both grips change hands. Sticks and buttons stay as in the table. Tick
+**Swap sticks and buttons** to change those over too: right stick walks, left stick turns, and A, B trade places with X, Y.
 
 The see-through cube is your other hand. It brightens where it can take hold of the gun.
-VR settings, Gun page: hold the grip, press once to take and again to let go, or off.
+In Redux you can see your own hands or your whole body instead: VR settings, Picture page.
+Two-handed hold is on the Gun page: hold the grip, press once to take and again to let go, or off.
+
+**One weapon wheel instead of two:** tick **Weapon wheel on the gun hand only** under Controls in VR settings. The gun hand's
+grip then shows the wheel (in the original game, of the weapon you hold), B changes weapons, and the other grip only takes hold of the gun.
 
 **Does the gun not point where you aim?** Controllers sit differently in the hand. In VR settings, Gun page, choose
 **Set it with a target**, aim at the target the way that feels right, and pull the trigger: the gun turns in your hand to
@@ -116,27 +158,40 @@ target is up, so do it somewhere quiet.
 
 In menus, point with the gun hand and pull the trigger. In VR settings either hand can point: pull its trigger to take
 the pointer over, so that you can aim the gun while you adjust it. On controllers without a free menu button, X pauses.
-Keyboard: Home recentres, End swaps the eyes.
+Keyboard: Home recentres, Insert opens VR settings. In the original game End swaps the eyes.
 
-VR settings has left-handed play, snap turning, the gun's angle and place, two-handed hold, HUD, render scale, vignette and the sprint blur.
+**Health and ammo dial:** VR settings, HUD page. Move it and size it in your view, or wear it on either wrist, turned to
+your eyes or lying flat like a watch.
+
+**Walking in your room** walks in the game too, on top of the stick. Walls still stop you, and you do not step off a high
+edge by leaning over it. Off under Controls in VR settings: Real steps walk.
+
+**World scale and height** are separate: World scale changes how big the world looks, Player height lifts or lowers your
+eyes. Weapon scale is for the gun in your hand alone. Menus and the PDA open where you are looking. In the
+original game, guns you do not have yet are grey in the weapon wheel.
+
+VR settings also has left-handed play, snap turning, the gun's angle and place, two-handed hold, HUD, render scale, vignette and the sprint blur.
 Everything is saved in `hrvr.ini`, which has more.
 
 ## Tested with
-HP Reverb G2 at 90 Hz through SteamVR. The frame rate follows the headset; 72, 120 and 144 Hz were only simulated.
+Both games with an HP Reverb G2 at 90 Hz through SteamVR. The frame rate follows the headset; 72, 120 and 144 Hz were only simulated.
 Quest, Index and Steam Frame controllers have bindings nobody has tried yet: reports are very welcome.
 Vive wands are not supported.
 
 ## Something wrong?
 - Too slow: lower Render scale in VR settings, then the game's own shadow and post-processing options.
 - No picture in the headset: start the headset software first. `hrvr.log` in the game folder says what it found.
-- A report needs `hrvr.log`, your headset and controllers, and what you were doing.
+- Redux starts without VR and there is no `hrvr.log`: the zip's files are not beside `hr.x64.exe`, or Windows blocked the mod.
+- Steam Frame, or controllers that act up: in Steam, open the game's controller settings and make sure it does not use a
+  gamepad layout, and keep SteamVR up to date.
+- A report needs which game you have, `hrvr.log`, your headset and controllers, and what you were doing.
 
 ## Thanks
-- **Flying Wild Hog**, for making Hard Reset
+- **Flying Wild Hog**, for making Hard Reset and Hard Reset Redux
 - **Valve**, for SteamVR and OpenVR
 - **The Khronos Group**, for OpenXR and Vulkan
-- **Philip Rebohle, Joshua Ashton and everyone behind [DXVK](https://github.com/doitsujin/dxvk)**, which this mod's
-  renderer is built on
+- **Philip Rebohle, Joshua Ashton and everyone behind [DXVK](https://github.com/doitsujin/dxvk)**, which the
+  original game's VR renderer is built on
 - **Omar Cornut** and contributors, for [Dear ImGui](https://github.com/ocornut/imgui), which draws the VR settings menu
 - **chreden**, for [TRAWindowed](https://github.com/chreden/trawindowed), whose Direct3D wrapper this one follows
 

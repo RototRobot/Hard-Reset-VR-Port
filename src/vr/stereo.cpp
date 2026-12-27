@@ -1,4 +1,5 @@
 #include "stereo.h"
+#include "placing.h"
 #include "camera.h"
 #include "dev_command.h"
 #include "hands.h"
@@ -602,13 +603,25 @@ namespace hrvr
             const float x = y * float(d.Width) / float(d.Height);
             const float z = -config().screen_distance * scale;
             const float hu = 0.5f / d.Width, hv = 0.5f / d.Height;
-            const float quad[4][5] = { { -x, y, z, hu, hv },
+            float quad[4][5] = { { -x, y, z, hu, hv },
                                        { x, y, z, 1 + hu, hv },
                                        { -x, -y, z, hu, 1 + hv },
                                        { x, -y, z, 1 + hu, 1 + hv } };
             const VrView v = vr_view();
-
-            g_screen = { { 0, 0, z }, { x, 0, 0 }, { 0, y, 0 } };
+            Mat s;
+            stand_screen(v.head, v.valid, vr_recentres(), s);
+            for (auto& q : quad)
+            {
+                const float p[3] = { q[0], q[1], q[2] };
+                for (int j = 0; j < 3; ++j)
+                    q[j] = p[0] * s[0][j] + p[1] * s[1][j] + p[2] * s[2][j] + s[3][j];
+            }
+            for (int j = 0; j < 3; ++j)
+            {
+                g_screen.c[j] = z * s[2][j] + s[3][j];
+                g_screen.x[j] = x * s[0][j];
+                g_screen.y[j] = y * s[1][j];
+            }
             g_screen_on = true;
             Dot dot[8];
             const int dots = pointer(v, g_screen, dot);

@@ -485,7 +485,10 @@ namespace hrvr
                     {&g_act_aim, -1, "/input/aim/pose"},
                     {&g_act_haptic, -1, "/output/haptic"},
                 };
+                // The second name is what SteamVR called it before 2.15.
                 suggest("/interaction_profiles/valve/frame_controller_valve",
+                        frame, (int)(sizeof(frame) / sizeof(frame[0])));
+                suggest("/interaction_profiles/valve/frame_controller",
                         frame, (int)(sizeof(frame) / sizeof(frame[0])));
             }
 
@@ -496,8 +499,11 @@ namespace hrvr
                 {&g_act_aim, -1, "/input/aim/pose"},
                 {&g_act_haptic, -1, "/output/haptic"},
             };
-            suggest("/interaction_profiles/khr/simple_controller", simple,
-                    (int)(sizeof(simple) / sizeof(simple[0])));
+            // Two buttons and no stick. SteamVR can turn the profiles above into
+            // any controller it knows, and must not choose this one instead.
+            if (!g_steamvr)
+                suggest("/interaction_profiles/khr/simple_controller", simple,
+                        (int)(sizeof(simple) / sizeof(simple[0])));
             return true;
         }
 

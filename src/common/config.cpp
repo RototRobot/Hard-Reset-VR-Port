@@ -60,6 +60,18 @@ namespace hrvr
             c.xr_runtime_json, _countof(c.xr_runtime_json), path);
         c.render_scale = number(L"vr", L"render_scale", c.render_scale, 0.3f, 2.0f, path);
         c.world_scale = number(L"vr", L"world_scale", c.world_scale, 0.2f, 5.0f, path);
+        c.player_height = number(L"vr", L"player_height", c.player_height, -1.0f, 1.0f, path);
+        c.weapon_scale = number(L"vr", L"weapon_scale", c.weapon_scale, 0.3f, 2.0f, path);
+        c.dial_place = (int)number(L"vr", L"dial_place", 0.0f, 0.0f, 2.0f, path);
+        c.dial_right = number(L"vr", L"dial_right", c.dial_right, -1.0f, 1.0f, path);
+        c.dial_up = number(L"vr", L"dial_up", c.dial_up, -1.0f, 1.0f, path);
+        c.dial_ahead = number(L"vr", L"dial_ahead", c.dial_ahead, -1.0f, 1.0f, path);
+        c.dial_size = number(L"vr", L"dial_size", c.dial_size, 0.2f, 3.0f, path);
+        c.wrist_size = number(L"vr", L"wrist_size", c.wrist_size, 0.2f, 3.0f, path);
+        c.wrist_faces = GetPrivateProfileIntW(L"vr", L"wrist_faces", 1, path) != 0;
+        c.wrist_along = number(L"vr", L"wrist_along", c.wrist_along, -0.3f, 0.5f, path);
+        c.wrist_out = number(L"vr", L"wrist_out", c.wrist_out, -0.3f, 0.3f, path);
+        c.wrist_turn = number(L"vr", L"wrist_turn", c.wrist_turn, -180.0f, 180.0f, path);
         c.level_horizon = GetPrivateProfileIntW(L"vr", L"level_horizon", 1, path) != 0;
         c.hud_distance = number(L"vr", L"hud_distance", c.hud_distance, 0.3f, 50.0f, path);
         c.hud_size = number(L"vr", L"hud_size", c.hud_size, 0.1f, 2.0f, path);
@@ -81,8 +93,21 @@ namespace hrvr
         const wchar_t* k = L"controllers";
         c.controls = flag(k, L"enabled", c.controls);
         c.left_handed = flag(k, L"left_handed", c.left_handed);
-        c.swap_sticks = flag(k, L"swap_sticks", c.swap_sticks);
+        // Up to Beta 2 this was swap_sticks, meant from the gun hand, and the
+        // buttons always followed that hand. The sticks stay where they were.
+        wchar_t sides[8]{};
+        GetPrivateProfileStringW(k, L"swap_sides", L"", sides, _countof(sides), path);
+        if (sides[0])
+            c.swap_sticks = _wtoi(sides) != 0;
+        else
+        {
+            c.swap_sticks = c.left_handed != flag(k, L"swap_sticks", false);
+            if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES)
+                config_save(k, L"swap_sides", c.swap_sticks ? L"1" : L"0");
+        }
         c.move_from_head = flag(k, L"move_from_head", c.move_from_head);
+        c.room_walk = flag(k, L"room_walk", c.room_walk);
+        c.wheel_gun_hand = flag(k, L"wheel_gun_hand", c.wheel_gun_hand);
         c.snap_turn = number(k, L"snap_turn", c.snap_turn, 0.0f, 180.0f, path);
         c.turn_speed = number(k, L"turn_speed", c.turn_speed, 10.0f, 720.0f, path);
         c.aim_pitch = number(k, L"aim_pitch", c.aim_pitch, -90.0f, 90.0f, path);
@@ -94,6 +119,7 @@ namespace hrvr
         c.gun_y = number(k, L"gun_forward", c.gun_y, -2.0f, 2.0f, path);
         c.gun_z = number(k, L"gun_up", c.gun_z, -2.0f, 2.0f, path);
         c.sword_pitch = number(k, L"sword_pitch", c.sword_pitch, -90.0f, 90.0f, path);
+        c.body = (int)number(L"vr", L"body", 0.0f, 0.0f, 2.0f, path);
         c.katana_always = flag(k, L"katana_always", c.katana_always);
         c.swing_speed = number(k, L"swing_speed", c.swing_speed, 1.0f, 30.0f, path);
         c.two_handed = (int)number(k, L"two_handed", 1.0f, 0.0f, 2.0f, path);

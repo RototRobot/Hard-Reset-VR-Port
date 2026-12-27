@@ -54,7 +54,7 @@ namespace hrvr
         }
 
         // One button for two things: a tap pauses, holding opens this menu.
-        // The off hand's X, which the game has no use for, does the same: not
+        // X, which the game has no use for, does the same: not
         // every controller has a menu button that reaches us.
         void buttons(const VrInput& in)
         {
@@ -73,7 +73,8 @@ namespace hrvr
             // The left one; the right one is the pad's Back. X only closes
             // the settings, unless the menu buttons do not reach us.
             const bool press = in.active && (in.menu[0] || in.trackpad[off] ||
-                (in.primary[off] && (g_open || menu_buttons_missing())));
+                (g_open ? in.primary[off] :
+                 in.primary[vr_move_hand()] && menu_buttons_missing()));
             if (press && !down)
             {
                 since = now;
@@ -361,27 +362,41 @@ namespace hrvr
                    L"turn_speed", "How fast smooth turning goes.");
             ImGui::EndDisabled();
             ImGui::SeparatorText("Movement");
-            toggle("Swap sticks", &c.swap_sticks, kHands, L"swap_sticks",
-                   "Walking and turning change sides. Everything else stays in "
-                   "the same hand.");
+            toggle("Swap sticks and buttons", &c.swap_sticks, kHands, L"swap_sides",
+                   "Walking and turning change sides, and A, B, X and Y change "
+                   "sides with them.");
             ImGui::TextDisabled("Now: %s stick walks, %s stick turns.",
                                 vr_move_hand() ? "right" : "left",
                                 vr_move_hand() ? "left" : "right");
             toggle("Walk where I look", &c.move_from_head, kHands, L"move_from_head",
                    "Off: the stick walks where the body faces, wherever you look.");
+            toggle("Real steps walk", &c.room_walk, kHands, L"room_walk",
+                   "Walk in your room and the player walks along. Walls still stop you. "
+                   "Off: only the stick walks.");
             ImGui::SeparatorText("Hands");
             toggle("Left-handed", &c.left_handed, kHands, L"left_handed",
-                   "The gun goes to the left hand and all buttons change sides.");
-            ImGui::TextDisabled("Grips: %s CLN, %s NRG. Tap to take it, hold for its modes.",
-                                c.left_handed ? "right" : "left",
-                                c.left_handed ? "left" : "right");
+                   "The gun, the triggers and the grips change hands. Sticks and "
+                   "buttons stay, unless you swap them above.");
+            toggle("Weapon wheel on the gun hand only", &c.wheel_gun_hand, kHands,
+                   L"wheel_gun_hand", "That grip shows the modes of the gun you hold. "
+                   "The other grip only holds the gun with both hands.");
+            if (c.wheel_gun_hand)
+                ImGui::TextDisabled("%s grip, hold: modes of the gun you hold.",
+                                    c.left_handed ? "Left" : "Right");
+            else
+                ImGui::TextDisabled("Grips: %s CLN, %s NRG. Tap to take it, hold for its modes.",
+                                    c.left_handed ? "right" : "left",
+                                    c.left_handed ? "left" : "right");
             ImGui::SeparatorText("Buttons");
-            const char* const o = c.left_handed ? "A" : "X";
-            const char* const p = c.left_handed ? "B" : "Y";
+            const bool swap = c.swap_sticks;
+            const char* const o = swap ? "A" : "X";
+            const char* const p = swap ? "B" : "Y";
             ImGui::TextDisabled("%s stick click: sprint",
                                 vr_move_hand() ? "Right" : "Left");
             ImGui::TextDisabled("%s stick up / down: next / previous mode",
                                 vr_move_hand() ? "Left" : "Right");
+            ImGui::TextDisabled("%s: jump, %s: change weapon", swap ? "X" : "A",
+                                swap ? "Y" : "B");
             ImGui::TextDisabled("%s: way to the goal, hold: quick save", o);
             ImGui::TextDisabled("%s: PDA, hold: objectives", p);
             ImGui::TextDisabled("Left menu button: pause, hold: this menu");
@@ -456,7 +471,44 @@ namespace hrvr
 
         void display_page(Config& c)
         {
-            ImGui::SeparatorText("HUD");
+            ImGui::SeparatorText("Health and ammo dial");
+            static const char* const where[] = { "In view", "Other wrist", "Gun wrist" };
+            for (int i = 0; i < 3; ++i)
+            {
+                if (choice(where[i], c.dial_place == i, i == 0))
+                {
+                    c.dial_place = i;
+                    save(kVr, L"dial_place", float(i));
+                }
+                tip("Hangs at the edge of your view, or is worn like a watch.");
+            }
+            if (c.dial_place == 0)
+            {
+                slider("Left / right", &c.dial_right, -0.5f, 0.5f, "%.2f m", kVr,
+                       L"dial_right", "Moves the dial sideways.");
+                slider("Down / up", &c.dial_up, -0.5f, 0.5f, "%.2f m", kVr,
+                       L"dial_up", "Moves the dial down or up.");
+                slider("Nearer / further", &c.dial_ahead, -0.3f, 0.7f, "%.2f m", kVr,
+                       L"dial_ahead", "Further away it also looks smaller.");
+                slider("Dial size", &c.dial_size, 0.4f, 1.6f, "%.2f", kVr,
+                       L"dial_size", "1 = as the game has it.");
+            }
+            else
+            {
+                toggle("Always faces you", &c.wrist_faces, kVr, L"wrist_faces",
+                       "Off: it lies flat on the wrist like a watch, so you turn "
+                       "your hand to read it.");
+                slider("Along the arm", &c.wrist_along, -0.1f, 0.3f, "%.2f m", kVr,
+                       L"wrist_along", "From the palm towards the elbow.");
+                slider("Off the wrist", &c.wrist_out, -0.05f, 0.15f, "%.2f m", kVr,
+                       L"wrist_out", "How far it sits above the back of the hand.");
+                slider("Around the wrist", &c.wrist_turn, -180, 180, "%.0f deg", kVr,
+                       L"wrist_turn", "0 = on the back of the hand, more goes "
+                       "towards the thumb.");
+                slider("Dial size", &c.wrist_size, 0.3f, 1.2f, "%.2f", kVr,
+                       L"wrist_size", "1 = as large as in the view.");
+            }
+            ImGui::SeparatorText("Messages and hints");
             slider("HUD distance", &c.hud_distance, 0.5f, 8, "%.1f m", kVr,
                    L"hud_distance", "How far away the messages and markers float.");
             slider("HUD size", &c.hud_size, 0.2f, 1.2f, "%.2f", kVr, L"hud_size",
@@ -513,7 +565,11 @@ namespace hrvr
             slider("Sharpening", &c.sharpening, 0, 1, "%.2f", kVr, L"sharpening",
                    "Brings out fine detail. 0 = off. Too much makes edges shimmer.");
             slider("World scale", &c.world_scale, 0.5f, 2, "%.2f", kVr, L"world_scale",
-                   "Higher makes the world look smaller.");
+                   "Higher makes the world look smaller. You stay as tall as you are.");
+            slider("Player height", &c.player_height, -0.6f, 0.6f, "%+.2f m", kVr,
+                   L"player_height", "Lifts or lowers your eyes, whatever the world scale.");
+            slider("Weapon scale", &c.weapon_scale, 0.5f, 1.5f, "%.2f", kVr, L"weapon_scale",
+                   "The size of the weapon in your hand.");
             slider("Render scale", &c.render_scale, 0.5f, 1.5f, "%.2f", kVr,
                    L"render_scale", "Sharpness, compared with the size SteamVR asks "
                    "for. Lower is faster. Takes effect when the game is restarted.");

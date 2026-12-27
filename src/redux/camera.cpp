@@ -58,6 +58,7 @@ namespace hrvr
         Mat g_base, g_aim;
         bool g_hands = false;
         float g_point[3];
+        float g_menu_size = 0.55f, g_menu_depth = 0;
         DWORD g_thread = 0;
 
         SRWLOCK g_lock = SRWLOCK_INIT;
@@ -70,10 +71,58 @@ namespace hrvr
         // is left as it is, and frame.cpp draws what turns up there on the
         // thing itself.
         const uintptr_t kToScreen = 0x1401D2540, kToScreenCall = 0x140444C44;
+        const uintptr_t kStackInfos = 0x140016D60;      // sq_stackinfos
+        void* const* const kScripts = (void* const*)0x140C99C50;    // SquirrelVM::_VM
         const unsigned* const kScreen = (const unsigned*)0x140D67CD8;   // width, height
+
+        void level(const Mat game, Mat out);
+        bool main_menu();
+
+        // How far before the game's own camera, in the direction it looks.
+        float depth_of(const float* point)
+        {
+            float d = 0;
+            for (int j = 0; j < 3; ++j)
+                d -= (point[j] - g_aim[3][j]) * g_aim[2][j];
+            return d;
+        }
+
+        // Whether the script that asks is the one for hints and messages that
+        // belong to a thing in the world. Those are boxes full of text.
+        bool for_message()
+        {
+            struct { const char *function, *source; long long line; } who{};
+            const auto infos = (long long (*)(void*, long long, void*))kStackInfos;
+            if (!*kScripts || infos(*kScripts, 1, &who) < 0 || !who.source)
+                return false;
+            return strstr(who.source, "lookat_message") != nullptr;
+        }
+
+        // Where the panel before the head has that point behind it.
+        bool to_panel(float* out, const float* point)
+        {
+            Mat up;
+            level(g_head[0], up);
+            float v[3]{};
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                    v[i] += (point[j] - up[3][j]) * up[i][j];
+            if (v[2] > -0.05f)
+                return false;
+            const float w = float(kScreen[0]), h = float(kScreen[1]);
+            const float reach = -v[2] * config().hud_size;
+            out[0] = (v[0] / (reach * w / h) + 1) * 0.5f * w;
+            out[1] = (v[1] / reach + 1) * 0.5f * h;
+            out[2] = 0.5f;
+            return true;
+        }
 
         bool to_screen(const char* cam, float* out, const float* point)
         {
+            if (g_stereo && !g_hands && main_menu())
+                g_menu_depth = depth_of(point);
+            if (g_hands && for_message())
+                return to_panel(out, point);
             Mark m = { 0, 0, { point[0], point[1], point[2] } };
             const bool ahead = ((bool (*)(const char*, float*, const float*))kToScreen)(cam, out, point);
             if (!ahead || !hands_on() || g_mark_count >= kMarks)
@@ -97,6 +146,13 @@ namespace hrvr
                    (*kCursorLocked && !*(const int*)(kMenus + kLoading) &&
                     !*(const int*)(kMenus + kMenuLevel) && !kMenus[kInMainMenu] &&
                     *kFilm <= 0);
+        }
+
+        // The main menu, whose scene can be all around the player.
+        bool main_menu()
+        {
+            return config().main_menu_3d && kMenus[kInMainMenu] &&
+                   !*(const int*)(kMenus + kLoading) && *kFilm <= 0;
         }
 
         // The heading alone, upright. Forward is -row 2; z is up. Straight
@@ -150,15 +206,18 @@ namespace hrvr
             if (play)
                 hands_before_camera(cam, v);
             ((void (*)(char*))kUpdate)(cam);
-            g_stereo = v.valid && play;
+            g_stereo = v.valid && (play || main_menu());
             if (!g_stereo)
                 return;
             g_thread = GetCurrentThreadId();
             memcpy(g_own, cam + kFirst, sizeof(g_own));
+            const float tall = ((const float*)(cam + kSets + kCameraToScreen + 2 * sizeof(Mat)))[5];
+            if (tall > 0.1f)
+                g_menu_size = 1 / tall;
             Mat view, world, m;
             memcpy(view, cam + kView, sizeof(view));
             rigid_inverse(view, g_aim);
-            g_hands = hands_base(g_base);
+            g_hands = play && hands_base(g_base);
             if (g_hands)
                 hands_aim(g_point);
             else if (config().level_horizon)
@@ -267,7 +326,7 @@ namespace hrvr
                 return false;
             const float* const at = (const float*)(*(char**)(*kNodes + kNodeList) +
                 *(const unsigned*)(mesh + kNode) * kNodeSize) + 12;
-            const float x = at[0] - g_base[3][0], y = at[1] - g_base[3][1],
+            const float x = at[0] - g_head_at[0], y = at[1] - g_head_at[1],
                         z = at[2] - g_base[3][2];
             // It stands on its node; the weapons hang higher up.
             return x * x + y * y < 0.36f && z < -0.7f && z > -2.5f && root(mesh) == root(cam);
@@ -277,6 +336,19 @@ namespace hrvr
         void mesh(char* self, void* list, unsigned short chunk, unsigned short flags,
                   const void* box)
         {
+            if ((flags & 1) && g_stereo && g_hands && hands_sheath(self))
+                flags &= ~1;
+            alignas(16) char copy[kBodyCopy];
+            if (g_stereo && g_hands && body_gather(self, false, copy))
+            {
+                const auto original = (void (*)(char*, void*, unsigned short, unsigned short,
+                                                const void*))kMesh;
+                if (flags & ~1)
+                    original(copy, list, chunk, flags & ~1, box);
+                if ((flags & 1) && body_gather(self, true, copy))
+                    original(copy, list, chunk, 1, box);
+                return;
+            }
             if ((flags & 1) && g_stereo && own_body(self))
             {
                 flags &= ~1;
@@ -316,6 +388,9 @@ namespace hrvr
             s.stereo = stereo;
             memcpy(s.base, g_base, sizeof(s.base));
             memcpy(s.aim, g_aim, sizeof(s.aim));
+            s.menu = stereo && !g_hands && main_menu();
+            s.menu_size = g_menu_size;
+            s.menu_depth = g_menu_depth;
             s.hands = g_hands;
             memcpy(s.point, g_point, sizeof(s.point));
             // The scripts may skip a frame; what they drew is still there.

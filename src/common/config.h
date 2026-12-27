@@ -25,6 +25,8 @@ namespace hrvr
         wchar_t xr_runtime_json[260] = L"";
         float render_scale = 1.0f;      // of the runtime's recommended size
         float world_scale = 1.0f;       // game units per real metre
+        float player_height = 0.0f;     // metres taller than the game has you
+        float weapon_scale = 1.0f;      // about the hand that holds it
         bool level_horizon = true;      // the game's pitch moves only the gun
         float cull_margin = 1.15f;      // visibility test wider than the lenses
         // Panel the 2D HUD is drawn on, along the game's aim.
@@ -45,8 +47,13 @@ namespace hrvr
         // --- controllers ---
         bool controls = true;           // the hand holds the gun
         bool left_handed = false;
-        bool swap_sticks = false;       // turn with the off hand, walk with the gun's
+        // Walk with the right stick and turn with the left; A, B, X and Y change
+        // sides with them. Whichever hand has the gun. In the ini: swap_sides.
+        bool swap_sticks = false;
         bool move_from_head = true;     // else from the body's heading
+        bool room_walk = true;          // real steps move the player
+        // Only the gun hand's grip has a weapon wheel. Else both have.
+        bool wheel_gun_hand = false;
         float snap_turn = 0.0f;         // degrees a flick; 0 = smooth
         float turn_speed = 120.0f;      // degrees a second
         float aim_pitch = 0.0f;         // degrees, added to the pointing pose
@@ -58,12 +65,24 @@ namespace hrvr
         float gun_x = 0.20f, gun_y = 0.25f, gun_z = -0.25f;
         // Redux: how steeply the hand holds the katana, above where it points,
         // and how fast its tip must go to cut (metres a second).
-        float sword_pitch = 50.0f, swing_speed = 4.5f;
+        float sword_pitch = 50.0f, swing_speed = 7.0f;
         bool katana_always = false;     // before the game hands it over
+        // Redux: the player's own body: 0 = none, 1 = hands, 2 = all of it.
+        int body = 0;
         // The off hand takes the barrel too: 1 = while its grip is held,
         // 2 = one press takes it, the next lets go.
         int two_handed = 1;
         float rumble = 1.0f;
+        // The health and ammo dial: 0 = in the view, moved by so many metres,
+        // 1 = on the other hand's wrist, 2 = on the gun hand's.
+        int dial_place = 0;
+        float dial_size = 1.0f;
+        float dial_right = 0.0f, dial_up = 0.0f, dial_ahead = 0.0f;
+        // On a wrist: from the palm along the arm, out from the back of the
+        // hand (metres), and how far round it goes towards the thumb (degrees).
+        float wrist_along = 0.10f, wrist_out = 0.04f, wrist_turn = 30.0f;
+        float wrist_size = 0.6f;
+        bool wrist_faces = true;        // turned to the eyes, not lying flat
         // Developer: simulated controllers for the simulated headset.
         bool log_traces = false;        // the scripts' ray casts
         bool fake_hands = false;
@@ -84,6 +103,7 @@ namespace hrvr
         float fake_sway = 0.0f;         // degrees the hand swings
         float fake_walk = 0.0f;         // left stick, forward
         float fake_turn = 0.0f;         // right stick
+        float fake_head[2] = {};        // where the head goes, x and z
         // From the command file, see dev_command.cpp.
         bool fake_off_on = false, fake_off_primary = false, fake_gun_secondary = false;
         float fake_off[3]{}, fake_grip = 0.0f, fake_trigger = 0.0f,

@@ -2,6 +2,8 @@
 // straight to OpenXR or OpenVR. All of it happens on the render thread.
 
 #include "redux.h"
+#include "../vr/room_walk.h"
+#include "../vr/two_hands.h"
 #include "../vr/vr_backend.h"
 
 #include "../common/config.h"
@@ -23,7 +25,9 @@ namespace hrvr
         ReduxView g_view{};
         Mat g_origin_inv = { {1,0,0,0}, {0,1,0,0}, {0,0,1,0}, {0,0,0,1} };
         bool g_have_origin = false, g_recentre = false, g_play = false;
+        volatile bool g_middle = false;
         double g_hz = 90.0;
+        volatile unsigned g_recentres = 0;
 
         bool pressed(int key)
         {
@@ -93,6 +97,7 @@ namespace hrvr
                                  { head[3][0], head[3][1], head[3][2], 1 } };
             rigid_inverse(origin, g_origin_inv);
             g_have_origin = true;
+            ++g_recentres;
             log("vr: recentred");
         }
 
@@ -102,7 +107,8 @@ namespace hrvr
         {
             const float side = 0.4f, down = 0.8f, up = 0.25f;
             const float n = sqrtf(head[3][0] * head[3][0] + head[3][2] * head[3][2]);
-            const float k = n > side ? side / n : 1.0f;
+            // With the weapon in the hand the player comes along: room_walk.cpp.
+            const float k = n > side && !room_active() ? side / n : 1.0f;
             const float to[3] = { head[3][0] * k, fminf(fmaxf(head[3][1], -down), up),
                                   head[3][2] * k };
             for (int i = 0; i < 3; ++i)
@@ -123,21 +129,19 @@ namespace hrvr
                     continue;
                 Mat m, aim;
                 from_pose(grip.mDeviceToAbsoluteTracking, scale, m);
+                // Back from the gun to the palm, see palm_to_gun.
+                memcpy(aim, m, sizeof(m));
+                for (int j = 0; j < 3; ++j)
+                    aim[3][j] += scale * (0.0969f * m[2][j] - 0.0055f * m[1][j]);
+                mul(aim, g_origin_inv, v.palm[h]);
                 TrackedPose point{};
                 if (!g_fake && xr_aim_pose(h, &point) && point.bPoseIsValid)
                 {
                     from_pose(point.mDeviceToAbsoluteTracking, scale, aim);
                     memcpy(m, aim, 3 * sizeof(aim[0]));
                 }
-                const float p = config().aim_pitch * 0.0174533f;
-                const float y = -config().aim_yaw * 0.0174533f;
-                const Mat pitch = { { 1, 0, 0, 0 }, { 0, cosf(p), sinf(p), 0 },
-                                    { 0, -sinf(p), cosf(p), 0 }, { 0, 0, 0, 1 } };
-                const Mat yaw = { { cosf(y), 0, -sinf(y), 0 }, { 0, 1, 0, 0 },
-                                  { sinf(y), 0, cosf(y), 0 }, { 0, 0, 0, 1 } };
-                mul(yaw, m, m);
-                mul(pitch, m, m);
-                mul(m, g_origin_inv, v.hand[h]);
+                mul(m, g_origin_inv, v.point[h]);
+                vr_aim_turn(v.point[h], config().aim_pitch, config().aim_yaw, v.hand[h]);
                 v.hand_valid[h] = true;
             }
         }
@@ -155,6 +159,16 @@ namespace hrvr
                 if (pressed(VK_HOME) || g_recentre || !g_have_origin)
                     recentre(head);
                 g_recentre = false;
+                // The head's place alone, as far as sideways goes.
+                if (g_middle && g_have_origin)
+                {
+                    Mat at;
+                    mul(head, g_origin_inv, at);
+                    g_origin_inv[3][0] -= at[3][0];
+                    g_origin_inv[3][2] -= at[3][2];
+                    ++g_recentres;
+                }
+                g_middle = false;
                 mul(head, g_origin_inv, v.head);
                 if (g_play)
                     leash(v.head);
@@ -175,6 +189,7 @@ namespace hrvr
                         v.eye[e][3][0], v.eye[e][3][1], v.eye[e][3][2]);
                 said = true;
             }
+            two_hands_frame(v, pad_buttons());
             AcquireSRWLockExclusive(&g_lock);
             g_view = v;
             ReleaseSRWLockExclusive(&g_lock);
@@ -190,6 +205,18 @@ namespace hrvr
             h.m[0][2] = sinf(yaw);
             h.m[2][0] = -h.m[0][2];
             h.m[1][1] = 1.0f;
+            // It walks to where it is sent.
+            static float at[2];
+            static DWORD last = GetTickCount();
+            const DWORD ms = GetTickCount();
+            const float most = 0.0012f * (ms - last);
+            last = ms;
+            const float to[2] = { config().fake_head[0] - at[0], config().fake_head[1] - at[1] };
+            const float n = sqrtf(to[0] * to[0] + to[1] * to[1]);
+            for (int j = 0; j < 2; ++j)
+                at[j] += n > most ? to[j] * most / n : to[j];
+            h.m[0][3] = at[0];
+            h.m[2][3] = at[1];
             f.poses[kPoseHmd].bPoseIsValid = true;
             f.eyes_valid = true;
             for (int i = 0; config().fake_hands && i < 2; ++i)
@@ -204,6 +231,8 @@ namespace hrvr
                     { 0, cosf(b), -sinf(b), -0.25f },
                     { -sinf(a), cosf(a) * sinf(b), cosf(a) * cosf(b), -0.4f } };
                 memcpy(p.mDeviceToAbsoluteTracking.m, m, sizeof(m));
+                p.mDeviceToAbsoluteTracking.m[0][3] += at[0];
+                p.mDeviceToAbsoluteTracking.m[2][3] += at[1];
                 p.bPoseIsValid = p.bDeviceIsConnected = true;
             }
             for (int e = 0; e < 2; ++e)
@@ -367,6 +396,18 @@ namespace hrvr
         *h = g_h;
     }
 
+    void vr_aim_turn(const Mat point, float up, float right, Mat out)
+    {
+        const float p = up * 0.0174533f, y = -right * 0.0174533f;
+        const Mat pitch = { { 1, 0, 0, 0 }, { 0, cosf(p), sinf(p), 0 },
+                            { 0, -sinf(p), cosf(p), 0 }, { 0, 0, 0, 1 } };
+        const Mat yaw = { { cosf(y), 0, -sinf(y), 0 }, { 0, 1, 0, 0 },
+                          { sinf(y), 0, cosf(y), 0 }, { 0, 0, 0, 1 } };
+        Mat turned;
+        mul(yaw, point, turned);
+        mul(pitch, turned, out);
+    }
+
     ReduxView session_view()
     {
         AcquireSRWLockShared(&g_lock);
@@ -376,6 +417,9 @@ namespace hrvr
     }
 
     void session_recentre() { g_recentre = true; }
+    void session_step_in() { g_middle = true; }
+
+    unsigned session_recentres() { return g_recentres; }
 
     void session_reach(const ReduxView& v, float* across, float* up)
     {
@@ -403,7 +447,9 @@ namespace hrvr
         if (g_fake)
         {
             cap_rate();
+            pad_read();
             publish_fake();
+            pad_frame();
             return session_view();
         }
         bool ok = false;
@@ -430,8 +476,9 @@ namespace hrvr
                 static bool worn = false;
                 g_recentre = g_recentre || (xr_frame_should_render() && !worn);
                 worn = xr_frame_should_render();
-                pad_frame();
+                pad_read();
                 publish(f);
+                pad_frame();
                 refresh_rate();
             }
         });

@@ -32,7 +32,7 @@ namespace hrvr
 
         Mat g_origin_inv = { {1,0,0,0}, {0,1,0,0}, {0,0,1,0}, {0,0,0,1} };
         bool g_have_origin = false;
-        volatile bool g_recentre = false;
+        volatile bool g_recentre = false, g_middle = false;
         unsigned g_recentres = 0;
         bool g_swap = false;
 
@@ -129,6 +129,16 @@ namespace hrvr
                 from_pose(hmd.mDeviceToAbsoluteTracking, scale, head);
                 if (pressed(VK_HOME) || g_recentre || !g_have_origin)
                     recentre(head);
+                // The head's place alone, as far as sideways goes.
+                if (g_middle && g_have_origin)
+                {
+                    Mat at;
+                    mul(head, g_origin_inv, at);
+                    g_origin_inv[3][0] -= at[3][0];
+                    g_origin_inv[3][2] -= at[3][2];
+                    ++g_recentres;
+                }
+                g_middle = false;
                 mul(head, g_origin_inv, v.head);
                 read_hands(f, v);
                 for (int e = 0; e < 2; ++e)
@@ -220,6 +230,18 @@ namespace hrvr
             h.m[0][2] = sinf(yaw);
             h.m[2][0] = -h.m[0][2];
             h.m[1][1] = 1.0f;
+            // It walks to where it is sent.
+            static float at[2];
+            static DWORD last = GetTickCount();
+            const DWORD ms = GetTickCount();
+            const float most = 0.0012f * (ms - last);
+            last = ms;
+            const float to[2] = { config().fake_head[0] - at[0], config().fake_head[1] - at[1] };
+            const float n = sqrtf(to[0] * to[0] + to[1] * to[1]);
+            for (int j = 0; j < 2; ++j)
+                at[j] += n > most ? to[j] * most / n : to[j];
+            h.m[0][3] = at[0];
+            h.m[2][3] = at[1];
             f.poses[kPoseHmd].bPoseIsValid = true;
             f.eyes_valid = true;
             for (int i = 0; config().fake_hands && i < 2; ++i)
@@ -237,6 +259,8 @@ namespace hrvr
                 if (config().fake_off_on && i == (config().left_handed ? 1 : 0))
                     for (int j = 0; j < 3; ++j)
                         p.mDeviceToAbsoluteTracking.m[j][3] = config().fake_off[j];
+                p.mDeviceToAbsoluteTracking.m[0][3] += at[0];
+                p.mDeviceToAbsoluteTracking.m[2][3] += at[1];
                 p.bPoseIsValid = p.bDeviceIsConnected = true;
             }
             for (int e = 0; e < 2; ++e)
@@ -591,7 +615,7 @@ namespace hrvr
 
     int vr_move_hand()
     {
-        return config().left_handed != config().swap_sticks ? 1 : 0;
+        return config().swap_sticks ? 1 : 0;
     }
 
     float vr_turn_stick()
@@ -601,6 +625,7 @@ namespace hrvr
     }
 
     void vr_recentre() { g_recentre = true; }
+    void vr_step_in() { g_middle = true; }
     unsigned vr_recentres() { return g_recentres; }
 
     void vr_rumble(float strength) { g_rumble = strength; }

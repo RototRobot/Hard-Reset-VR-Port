@@ -1,4 +1,6 @@
 #include "hands.h"
+#include "placing.h"
+#include "room_walk.h"
 #include "camera.h"
 #include "vr_session.h"
 
@@ -72,9 +74,12 @@ namespace hrvr
         bool g_on = false;
         bool g_have_pose = false;
         Mat g_hand, g_look;             // tracking space, this frame's
+        Mat g_palm[2];                  // both hands, left and right
+        bool g_palm_ok[2] = {};
         Mat g_held;                     // the hand as the gun's model has it
         bool g_apart = false;           // which is not g_hand
         Mat g_gun;                      // the head node in the world, as placed
+        float g_grip[3] = {};           // where the hand holds the gun
         bool g_placed = false;
         float g_aim = 10.0f;            // metres from the barrel to the target
         float g_heading = 0.0f;         // where tracking space faces, radians
@@ -167,9 +172,20 @@ namespace hrvr
         {
             const float s = sinf(g_heading), c = cosf(g_heading);
             const float* b = (const float*)(node(g_body) + kLocalPos);
+            // So many real metres above the ground whatever the world's scale.
+            const float eyes = (g_head.pos[2] + config().player_height) *
+                               config().world_scale;
             const Mat m = { { c, s, 0, 0 }, { 0, 0, 1, 0 }, { s, -c, 0, 0 },
-                            { b[0], b[1], b[2] + g_head.pos[2], 1 } };
+                            { b[0], b[1], b[2] + eyes, 1 } };
             memcpy(base, m, sizeof(m));
+            // The room is where it was when the body walks after the head.
+            if (room_active())
+            {
+                float walked[2];
+                room_walked(b, walked);
+                base[3][0] -= walked[0];
+                base[3][1] -= walked[1];
+            }
         }
 
         // Where the head node goes for a hand.
@@ -191,6 +207,9 @@ namespace hrvr
             make_base(base);
             at_hand(g_hand, base, gun);
             memcpy(g_gun, gun, sizeof(gun));
+            for (int j = 0; j < 3; ++j)
+                g_grip[j] = base[3][j] + g_held[3][0] * base[0][j] +
+                            g_held[3][1] * base[1][j] + g_held[3][2] * base[2][j];
             g_placed = true;
             const BYTE* b = node(g_body);
             local((const float*)(b + kLocalPos), (const float*)(b + kLocalQuat), body);
@@ -221,8 +240,20 @@ namespace hrvr
             if (g_gauge.index < 0)
                 return;
             g_gauge.read();
+            Mat want;
+            from_quat(g_gauge.quat, m);
+            if (config().dial_place && dial_on_wrist(g_palm, g_palm_ok, g_look, g_gauge.pos,
+                                                     m, base, want))
+            {
+                rigid_inverse(gun, inv);
+                mul(want, inv, m);
+                memcpy(g_gauge.our_pos, m[3], 12);
+                to_quat(m, g_gauge.our_quat);
+                g_gauge.write();
+                return;
+            }
             // By the head: its place and heading, but always upright.
-            Mat look, want;
+            Mat look;
             mul(g_look, base, look);
             float x = -look[2][0], y = -look[2][1];
             const float n = sqrtf(x * x + y * y);
@@ -242,6 +273,9 @@ namespace hrvr
                     for (int j = 0; j < 3; ++j)
                         if ((i == 0) != (j == 0))
                             m[i][j] = -m[i][j];
+            m[3][0] += config().dial_right;
+            m[3][1] += config().dial_ahead;
+            m[3][2] += config().dial_up;
             mul(m, upright, want);
             rigid_inverse(gun, inv);
             mul(want, inv, m);
@@ -294,6 +328,67 @@ namespace hrvr
             }
         }
 
+        // Works out where a node is in the world, thiscall(table, node), when
+        // it is marked; those below it go by the result. The dial and the gun
+        // get their sizes there: node +0 is node to world, +40 the way back.
+        const uintptr_t kWorked = 0x007DF7F0, kWorkedRest = 0x007DF7F6;
+        volatile int g_sized = -1, g_scaled = -1;   // the dial, the gun
+
+        __declspec(naked) void worked_original()
+        {
+            __asm
+            {
+                push ebp
+                mov ebp, esp
+                and esp, 0xFFFFFFF0
+                push kWorkedRest
+                ret
+            }
+        }
+
+        void __fastcall sized(BYTE* table, void*, int i)
+        {
+            const DWORD marks = (*(const DWORD**)(table + 0x1C))[i >> 5];
+            ((void(__fastcall*)(BYTE*, void*, int))&worked_original)(table, nullptr, i);
+            if (!(marks >> (i & 31) & 1))
+                return;
+            const bool gun = i == g_scaled;
+            const float s = gun ? config().weapon_scale
+                : config().dial_place ? config().wrist_size : config().dial_size;
+            float* const to = (float*)node(i);
+            float* const back = to + 16;
+            for (int r = 0; r < 3; ++r)
+                for (int j = 0; j < 3; ++j)
+                    to[r * 4 + j] *= s;
+            // The gun about the hand, the dial about its own middle.
+            for (int j = 0; gun && j < 3; ++j)
+            {
+                const float by = (1 - s) * (g_grip[j] - to[12 + j]);
+                to[12 + j] += by;
+                for (int k = 0; k < 3; ++k)
+                    back[12 + k] -= by * back[j * 4 + k];
+            }
+            for (int r = 0; r < 4; ++r)
+                for (int j = 0; j < 3; ++j)
+                    back[r * 4 + j] /= s;
+        }
+
+        __declspec(naked) void worked_hook()
+        {
+            __asm
+            {
+                mov eax, [esp + 4]
+                cmp eax, g_sized
+                je ours
+                cmp eax, g_scaled
+                jne plain
+            ours:
+                jmp sized
+            plain:
+                jmp worked_original
+            }
+        }
+
         void touch(int i)
         {
             ((void(__fastcall*)(void*, void*, int))kTouched)(*kNodes, nullptr, i);
@@ -311,6 +406,8 @@ namespace hrvr
             shot_pose(g_held, g_hand);
             g_apart = config().crosshair_free;
             memcpy(g_look, v.head, sizeof(Mat));
+            memcpy(g_palm, v.palm, sizeof(g_palm));
+            memcpy(g_palm_ok, v.hand_valid, sizeof(g_palm_ok));
             g_have_pose = true;
         }
 
@@ -362,6 +459,10 @@ namespace hrvr
             // hand aims.
             turn_by_stick();
             g_heading = wrap(g_heading);
+            if (config().room_walk)
+                room_frame(g_look, g_heading, vr_recentres());
+            else if (room_stop())
+                vr_step_in();
 
             Mat base, gun;
             make_base(base);
@@ -436,7 +537,9 @@ namespace hrvr
                     g_head.put_back();
                 touch(head);
             }
-            g_watch = -1;
+            g_watch = g_sized = g_scaled = -1;
+            if (room_stop())
+                vr_step_in();
             g_head = Slot();
             g_gauge = Slot();
             g_model = Slot();
@@ -487,24 +590,31 @@ namespace hrvr
             return false;
         }
         if (g_gauge.index >= 0 && up(g_gauge.index) != head)
+        {
             g_gauge = Slot();
+            g_sized = -1;
+        }
         if (g_gauge.index < 0)
             for (int i = link(head).child, n = 0; i >= 0 && i < count && n < 64;
                  i = link(i).next, ++n)
                 if (is_gauge(i))
                 {
-                    g_gauge.index = i;
-                    log("hands: gauge node %d", i);
+                    g_gauge.index = g_sized = i;
+                    const float* const g = (const float*)(node(i) + kLocalPos);
+                    log("hands: gauge node %d at %.3f %.3f %.3f", i, g[0], g[1], g[2]);
                     break;
                 }
         if (g_model.index >= 0 && up(g_model.index) != head)
+        {
             g_model = Slot();
+            g_scaled = -1;
+        }
         if (g_model.index < 0)
             for (int i = link(head).child, n = 0; i >= 0 && i < count && n < 64;
                  i = link(i).next, ++n)
                 if (is_model(i))
                 {
-                    g_model.index = i;
+                    g_model.index = g_scaled = i;
                     log("hands: gun node %d", i);
                     break;
                 }
@@ -542,9 +652,14 @@ namespace hrvr
 
         void barrel(float* out)
         {
+            const Config& c = config();
+            const float hold[3] = { c.gun_x, c.gun_y, c.gun_z };
             for (int j = 0; j < 3; ++j)
-                out[j] = g_gun[3][j] + kBarrel[0] * g_gun[0][j] +
-                         kBarrel[1] * g_gun[1][j] + kBarrel[2] * g_gun[2][j];
+            {
+                out[j] = g_gun[3][j];
+                for (int i = 0; i < 3; ++i)
+                    out[j] += (hold[i] + (kBarrel[i] - hold[i]) * c.weapon_scale) * g_gun[i][j];
+            }
         }
 
         // v: from, to, flags.
@@ -670,13 +785,88 @@ namespace hrvr
         }
     }
 
+    namespace
+    {
+        // The player's CPhysicsCharacter gives its Havok character a speed
+        // before the step of the physics and reads it back after it, which
+        // it then goes on from. hkpCharacterRigidBody's functions, thiscall.
+        const uintptr_t kSetSpeed = 0x006593D0, kSetSpeedCall = 0x00798506;
+        const uintptr_t kGetSpeed = 0x006594A0, kGetSpeedCall = 0x007960FC;
+        const uintptr_t kGetPlace = 0x006594E0;
+        void* g_character = nullptr;
+
+        const float* place_of(void* character)
+        {
+            return ((const float*(__fastcall*)(void*, void*))kGetPlace)(character, nullptr);
+        }
+
+        // Something to stand on, no further down than one would jump.
+        bool ground(const float* at)
+        {
+            void* const world = *kScene ? *(void**)(*kScene + 0x10) : nullptr;
+            if (!world)
+                return false;
+            RayIn in{};
+            RayOut out{};
+            for (int i = 0; i < 3; ++i)
+                in.from[i] = in.to[i] = at[i];
+            in.from[2] += 0.5f;
+            in.to[2] -= 1.2f;
+            in.use_filter = 1;
+            in.filter = g_shot_flags | 0x10000;
+            out.fraction = 1.0f;
+            out.key[0] = out.key[3] = -1;
+            ((void(__fastcall*)(void*, void*, RayIn*, RayOut*))0x005CDFB0)(
+                world, nullptr, &in, &out);
+            return out.fraction < 1.0f;
+        }
+
+        void __fastcall set_speed(void* character, void*, const float* speed, float dt)
+        {
+            alignas(16) float v[4];
+            memcpy(v, speed, sizeof(v));
+            // The time that passes in this frame's steps, which can be none.
+            const float* const world = (const float*)*kScene;
+            const float stretch = world[0x80 / 4];
+            g_character = character;
+            room_push(v, place_of(character), stretch > 0.01f ? world[0x74 / 4] / stretch : 0,
+                      ground);
+            ((void(__fastcall*)(void*, void*, const float*, float))kSetSpeed)(
+                character, nullptr, v, dt);
+        }
+
+        const float* __fastcall get_speed(void* character, void*)
+        {
+            const float* const v =
+                ((const float*(__fastcall*)(void*, void*))kGetSpeed)(character, nullptr);
+            if (character != g_character)
+                return v;
+            alignas(16) static float ours[4];
+            room_result(place_of(character), v, ours);
+            return ours;
+        }
+
+        bool hook_call(uintptr_t at, uintptr_t was, void* now)
+        {
+            DWORD old = 0;
+            if (*(BYTE*)at != 0xE8 || at + 5 + *(INT32*)(at + 1) != was ||
+                !VirtualProtect((void*)at, 5, PAGE_EXECUTE_READWRITE, &old))
+                return false;
+            *(INT32*)(at + 1) = (INT32)((uintptr_t)now - (at + 5));
+            VirtualProtect((void*)at, 5, old, &old);
+            FlushInstructionCache(GetCurrentProcess(), (void*)at, 5);
+            return true;
+        }
+    }
+
     void barrel_point(const Mat hand, float ahead, float above, float out[3])
     {
         const Config& c = config();
         for (int j = 0; j < 3; ++j)
-            out[j] = hand[3][j] + (kBarrel[0] - c.gun_x) * hand[0][j] +
+            out[j] = hand[3][j] + c.weapon_scale * (
+                     (kBarrel[0] - c.gun_x) * hand[0][j] +
                      (kBarrel[2] + above - c.gun_z) * hand[1][j] -
-                     (ahead - c.gun_y) * hand[2][j];
+                     (ahead - c.gun_y) * hand[2][j]);
     }
 
     void shot_pose(const Mat hand, Mat out)
@@ -729,6 +919,22 @@ namespace hrvr
         memcpy((void*)kTouched, jump, 5);
         VirtualProtect((void*)kTouched, 5, old, &old);
         FlushInstructionCache(GetCurrentProcess(), (void*)kTouched, 5);
+        static const BYTE worked[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0 };
+        if (memcmp((void*)kWorked, worked, sizeof(worked)) == 0 &&
+            VirtualProtect((void*)kWorked, 6, PAGE_EXECUTE_READWRITE, &old))
+        {
+            const INT32 to = (INT32)((uintptr_t)&worked_hook - (kWorked + 5));
+            BYTE over[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+            memcpy(over + 1, &to, 4);
+            memcpy((void*)kWorked, over, 6);
+            VirtualProtect((void*)kWorked, 6, old, &old);
+            FlushInstructionCache(GetCurrentProcess(), (void*)kWorked, 6);
+        }
+        else
+            log("hands: the dial keeps its size");
+        if (!hook_call(kGetSpeedCall, kGetSpeed, (void*)&get_speed) ||
+            !hook_call(kSetSpeedCall, kSetSpeed, (void*)&set_speed))
+            log("hands: only the stick walks");
         log("hands: hooked");
         return true;
     }

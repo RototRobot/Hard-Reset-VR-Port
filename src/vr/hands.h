@@ -21,6 +21,15 @@ namespace hrvr
     bool hands_frame(const unsigned char* camera, Mat base);
     // Where the gun is pointing: the crosshair goes there.
     bool hands_aim(float point[3]);
+    // On the barrel's line for a hand that points like this: so far ahead of
+    // the game's eye point, and above the barrel's middle. A shot starts at
+    // kBarrelStart.
+    const float kBarrelStart = 0.35f;
+    void barrel_point(const Mat hand, float ahead, float above, float out[3]);
+    // From the hand that holds the gun to the pose shots and crosshair go by:
+    // the same, unless they have an angle of their own. The barrel's start
+    // stays where it is.
+    void shot_pose(const Mat hand, Mat out);
     // After the frame's snapshot: the next frame takes a new hand pose.
     void hands_next();
     // GetTickCount of the last snap turn; 0 = none yet.

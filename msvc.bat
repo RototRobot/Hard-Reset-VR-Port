@@ -1,11 +1,13 @@
 @echo off
-rem Puts the 32-bit MSVC toolchain on PATH. Called by build.bat and test.bat.
+rem Puts the MSVC toolchain on PATH: 32-bit, or 64-bit with "x64".
 rem
 rem vswhere's own path contains "(x86)", and a closing parenthesis inside a
 rem `for /f (...)` clause ends the block while cmd is still parsing it. Writing
 rem the result to a file and reading it back with `set /p` sidesteps that
 rem entirely.
 
+set "VCARCH=%~1"
+if not defined VCARCH set "VCARCH=x86"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" (
     echo ERROR: vswhere not found. Visual Studio Build Tools are required.
@@ -29,9 +31,9 @@ rem fails on machines with NoDefaultCurrentDirectoryInExePath set -- as this
 rem one has. Microsoft's own comment above that block says it does not affect
 rem operation, and the toolchain does come up. The errorlevel check below still
 rem catches a real failure.
-call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" x86 >nul 2>&1
+call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" %VCARCH% >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: vcvarsall x86 failed.
+    echo ERROR: vcvarsall %VCARCH% failed.
     exit /b 1
 )
 

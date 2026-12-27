@@ -11,6 +11,11 @@ namespace hrvr
 {
     namespace
     {
+#ifdef HRVR_D3D11
+        const wchar_t* const kHelper = L"hrvr_buttons.exe";
+#else
+        const wchar_t* const kHelper = L"hrvr_launcher.exe";
+#endif
         ButtonShare* g_share = nullptr;
         volatile bool g_missing = false;
 
@@ -27,7 +32,7 @@ namespace hrvr
             if (!g_share || !helper)
                 return;
             wchar_t exe[MAX_PATH];
-            swprintf_s(exe, L"%shrvr_launcher.exe", exe_dir());
+            swprintf_s(exe, L"%s%s", exe_dir(), kHelper);
             swprintf_s(line, L"\"%s\" --buttons %lu", exe, GetCurrentProcessId());
             STARTUPINFOW si{ sizeof(si) };
             PROCESS_INFORMATION pi{};

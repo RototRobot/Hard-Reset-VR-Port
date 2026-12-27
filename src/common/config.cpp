@@ -87,9 +87,16 @@ namespace hrvr
         c.turn_speed = number(k, L"turn_speed", c.turn_speed, 10.0f, 720.0f, path);
         c.aim_pitch = number(k, L"aim_pitch", c.aim_pitch, -90.0f, 90.0f, path);
         c.aim_yaw = number(k, L"aim_yaw", c.aim_yaw, -90.0f, 90.0f, path);
+        c.crosshair_free = flag(k, L"crosshair_free", c.crosshair_free);
+        c.crosshair_pitch = number(k, L"crosshair_pitch", 0.0f, -90.0f, 90.0f, path);
+        c.crosshair_yaw = number(k, L"crosshair_yaw", 0.0f, -90.0f, 90.0f, path);
         c.gun_x = number(k, L"gun_right", c.gun_x, -2.0f, 2.0f, path);
         c.gun_y = number(k, L"gun_forward", c.gun_y, -2.0f, 2.0f, path);
         c.gun_z = number(k, L"gun_up", c.gun_z, -2.0f, 2.0f, path);
+        c.sword_pitch = number(k, L"sword_pitch", c.sword_pitch, -90.0f, 90.0f, path);
+        c.katana_always = flag(k, L"katana_always", c.katana_always);
+        c.swing_speed = number(k, L"swing_speed", c.swing_speed, 1.0f, 30.0f, path);
+        c.two_handed = (int)number(k, L"two_handed", 1.0f, 0.0f, 2.0f, path);
         c.rumble = number(k, L"rumble", c.rumble, 0.0f, 1.0f, path);
         k = L"developer";
         c.log_traces = flag(k, L"log_traces", false);

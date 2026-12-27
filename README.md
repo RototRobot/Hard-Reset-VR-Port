@@ -95,6 +95,7 @@ reg delete "HKLM\SOFTWARE\WOW6432Node\Valve\Steam\Apps\98400" /v directx /f
 | Left stick click, hold | Sprint; recentre the view |
 | Right stick up, down | Next, previous weapon mode |
 | Left grip / right grip | CLN / NRG weapon: tap takes it, hold for its modes, point with the turning stick |
+| Left grip at the front of the gun | Hold the gun with both hands |
 | A | Jump |
 | B | Take the CLN weapon |
 | X, hold | Way to the goal; quick save |
@@ -102,10 +103,22 @@ reg delete "HKLM\SOFTWARE\WOW6432Node\Valve\Steam\Apps\98400" /v directx /f
 | Left menu button, hold | Pause; **VR settings** |
 | Right menu button | Objectives |
 
-In menus, point with the gun hand and pull the trigger. On controllers without a free menu button, X pauses.
+The see-through cube is your other hand. It brightens where it can take hold of the gun.
+VR settings, Gun page: hold the grip, press once to take and again to let go, or off.
+
+**Does the gun not point where you aim?** Controllers sit differently in the hand. In VR settings, Gun page, choose
+**Set it with a target**, aim at the target the way that feels right, and pull the trigger: the gun turns in your hand to
+point there. The sliders below it are for fine tuning, and the three under "Where the hand holds it" only move the gun.
+
+**Do the shots not leave along the barrel?** Tick **Uncouple crosshair** on the same page. Crosshair and shots then have
+their own sliders, and the target moves only them: point the barrel at it and pull the trigger. The game goes on while the
+target is up, so do it somewhere quiet.
+
+In menus, point with the gun hand and pull the trigger. In VR settings either hand can point: pull its trigger to take
+the pointer over, so that you can aim the gun while you adjust it. On controllers without a free menu button, X pauses.
 Keyboard: Home recentres, End swaps the eyes.
 
-VR settings has left-handed play, snap turning, the gun's angle, HUD, render scale, vignette and the sprint blur.
+VR settings has left-handed play, snap turning, the gun's angle and place, two-handed hold, HUD, render scale, vignette and the sprint blur.
 Everything is saved in `hrvr.ini`, which has more.
 
 ## Tested with

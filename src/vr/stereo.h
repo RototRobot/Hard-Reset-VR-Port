@@ -27,6 +27,10 @@ namespace hrvr
                      UINT prims);
     // From SetScissorRect: may change the rectangle.
     void stereo_scissor(RECT* r);
+    // While the world is drawn for an eye and the hand holds the gun, so that
+    // the game's camera is elsewhere: where that eye is, and how many pixels
+    // a tangent of 1 takes up.
+    bool stereo_eye(float pos[3], float* pixels);
     // Before a device Reset: our targets live in the default pool.
     void stereo_release();
 }

@@ -1,6 +1,6 @@
 #pragma once
 // The settings menu: a Dear ImGui window on a panel in the room, worked with
-// the pointing hand. Changes apply at once and go straight into hrvr.ini.
+// either hand. Changes apply at once and go straight into hrvr.ini.
 
 #include "vr_session.h"
 
@@ -22,6 +22,7 @@ namespace hrvr
         float corner[4][3];             // TL, TR, BL, BR in tracking space
         float laser[2][3];              // from the hand to where it points
         bool has_laser, hit;
+        bool alone;                     // nothing else is to be seen
     };
     const MenuPanel& menu_panel();
     void menu_release();

@@ -143,11 +143,30 @@ namespace hrvr
         fclose(f);
         DeleteFileW(path);
         line[strcspn(line, "\r\n")] = 0;
-        float x, y;
+        float x, y, z, a, t = 0;
+        int b = 0;
         if (sscanf_s(line, "point %f %f", &x, &y) == 2)
         {
             config_edit().fake_point_x = x;
             config_edit().fake_point_y = y;
+        }
+        else if (sscanf_s(line, "gun %f %f %f %d", &x, &y, &a, &b) >= 3)
+        {
+            config_edit().fake_hand_yaw = x;
+            config_edit().fake_hand_pitch = y;
+            config_edit().fake_trigger = a;
+            config_edit().fake_gun_secondary = b != 0;
+        }
+        else if (sscanf_s(line, "off %f %f %f %f %d %f", &x, &y, &z, &a, &b, &t) >= 4)
+        {
+            Config& c = config_edit();
+            c.fake_off_on = true;
+            c.fake_off[0] = x;
+            c.fake_off[1] = y;
+            c.fake_off[2] = z;
+            c.fake_grip = a;
+            c.fake_off_primary = b != 0;
+            c.fake_off_trigger = t;
         }
         else
             dev_queue(line);

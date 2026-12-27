@@ -4,8 +4,10 @@
 
 #include <windows.h>
 
+#ifndef HRVR_D3D11
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan.h>
+#endif
 #include <openvr.h>
 
 #include <cctype>
@@ -285,6 +287,7 @@ namespace hrvr
                 newest_interface("IVRCompositor", 15, 45));
         }
 
+#ifndef HRVR_D3D11
         // DXVK reads the Vulkan extensions the runtime needs from the
         // environment before it creates its instance (dxvk_openxr.cpp, the
         // same variables the OpenXR backend fills). OpenVR names the device
@@ -359,6 +362,8 @@ namespace hrvr
             log("openvr: Vulkan device extensions: %s", device_exts.c_str());
             return true;
         }
+
+#endif
 
         bool setup_actions()
         {
@@ -655,7 +660,9 @@ namespace hrvr
             vr::Prop_ModelNumber_String, number, sizeof(number));
         sprintf_s(g_system_name, "%s / %s", model, number);
 
+#ifndef HRVR_D3D11
         publish_vulkan_extensions();
+#endif
         setup_actions();
         return true;
     }
@@ -835,6 +842,11 @@ namespace hrvr
         for (int i = 0; i < 2 && ok; ++i)
         {
             const OvrImage& img = *images[i];
+#ifdef HRVR_D3D11
+            vr::Texture_t tex{};
+            tex.handle = (void*)(uintptr_t)img.image;   // an ID3D11Texture2D
+            tex.eType = vr::TextureType_DirectX;
+#else
             vr::VRVulkanTextureData_t vk{};
             vk.m_nImage = img.image;
             vk.m_pDevice = (VkDevice_T*)img.device;
@@ -849,6 +861,7 @@ namespace hrvr
             vr::Texture_t tex{};
             tex.handle = &vk;
             tex.eType = vr::TextureType_Vulkan;
+#endif
             tex.eColorSpace = vr::ColorSpace_Auto;
             vr::VRTextureBounds_t b{ bounds[i][0], bounds[i][1],
                                      bounds[i][2], bounds[i][3] };

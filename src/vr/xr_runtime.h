@@ -58,6 +58,7 @@ namespace hrvr
     bool xr_recommended_size(unsigned* width, unsigned* height);
 
     // --- session ----------------------------------------------------------
+    // With HRVR_D3D11 only `device` is used, and images are ID3D11Texture2D.
     struct XrVulkanHandles
     {
         void* instance;

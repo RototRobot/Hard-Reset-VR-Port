@@ -3,6 +3,7 @@
 #include "camera.h"
 #include "menu_buttons.h"
 #include "settings_menu.h"
+#include "two_hands.h"
 #include "weapon_wheel.h"
 
 #include "../common/config.h"
@@ -76,6 +77,11 @@ namespace hrvr
                     continue;
                 Mat m, aim;
                 from_pose(grip.mDeviceToAbsoluteTracking, scale, m);
+                // Back from the gun to the palm, see palm_to_gun.
+                memcpy(aim, m, sizeof(m));
+                for (int j = 0; j < 3; ++j)
+                    aim[3][j] += scale * (0.0969f * m[2][j] - 0.0055f * m[1][j]);
+                mul(aim, g_origin_inv, v.palm[h]);
                 TrackedPose point{};
                 if (!g_fake && xr_aim_pose(h, &point) && point.bPoseIsValid)
                 {
@@ -83,15 +89,8 @@ namespace hrvr
                     memcpy(m, aim, 3 * sizeof(aim[0]));
                 }
                 mul(m, g_origin_inv, v.point[h]);
-                const float p = config().aim_pitch * 0.0174533f;
-                const float y = -config().aim_yaw * 0.0174533f;
-                const Mat pitch = { { 1, 0, 0, 0 }, { 0, cosf(p), sinf(p), 0 },
-                                    { 0, -sinf(p), cosf(p), 0 }, { 0, 0, 0, 1 } };
-                const Mat yaw = { { cosf(y), 0, -sinf(y), 0 }, { 0, 1, 0, 0 },
-                                  { sinf(y), 0, cosf(y), 0 }, { 0, 0, 0, 1 } };
-                mul(yaw, m, m);
-                mul(pitch, m, m);
-                mul(m, g_origin_inv, v.hand[h]);
+                vr_aim_turn(v.point[h], config().aim_pitch, config().aim_yaw,
+                            v.hand[h]);
                 v.hand_valid[h] = true;
             }
         }
@@ -180,6 +179,12 @@ namespace hrvr
                 if (level && (config().fake_buttons & 0x800000) &&
                     (now - level) % 4000 > 3850)
                     in.click[0] = true;
+                const int off = config().left_handed ? 1 : 0;
+                in.squeeze[off] = config().fake_grip;
+                in.trigger[1 - off] = fmaxf(in.trigger[1 - off], config().fake_trigger);
+                in.trigger[off] = config().fake_off_trigger;
+                in.primary[off] = in.primary[off] || config().fake_off_primary;
+                in.secondary[1 - off] = config().fake_gun_secondary;
                 // Grips in turn, 1.5 s every 3 s (0x200000), the stick
                 // pointing at one mode after the other; only tapped (0x400000).
                 if (level && (config().fake_buttons & 0x600000))
@@ -196,6 +201,7 @@ namespace hrvr
                     }
                 }
             }
+            two_hands_frame(v, in);
             AcquireSRWLockExclusive(&g_lock);
             g_input = in;
             g_view = v;
@@ -228,6 +234,9 @@ namespace hrvr
                     { 0, cosf(b), -sinf(b), -0.25f },
                     { -sinf(a), cosf(a) * sinf(b), cosf(a) * cosf(b), -0.4f } };
                 memcpy(p.mDeviceToAbsoluteTracking.m, m, sizeof(m));
+                if (config().fake_off_on && i == (config().left_handed ? 1 : 0))
+                    for (int j = 0; j < 3; ++j)
+                        p.mDeviceToAbsoluteTracking.m[j][3] = config().fake_off[j];
                 p.bPoseIsValid = p.bDeviceIsConnected = true;
             }
             for (int e = 0; e < 2; ++e)
@@ -550,6 +559,18 @@ namespace hrvr
         g_vr->Release();
         g_vr = nullptr;
         g_device = nullptr;
+    }
+
+    void vr_aim_turn(const Mat point, float up, float right, Mat out)
+    {
+        const float p = up * 0.0174533f, y = -right * 0.0174533f;
+        const Mat pitch = { { 1, 0, 0, 0 }, { 0, cosf(p), sinf(p), 0 },
+                            { 0, -sinf(p), cosf(p), 0 }, { 0, 0, 0, 1 } };
+        const Mat yaw = { { cosf(y), 0, -sinf(y), 0 }, { 0, 1, 0, 0 },
+                          { sinf(y), 0, cosf(y), 0 }, { 0, 0, 0, 1 } };
+        Mat turned;
+        mul(yaw, point, turned);
+        mul(pitch, turned, out);
     }
 
     VrView vr_view()

@@ -66,12 +66,14 @@ namespace hrvr
             }
         };
 
-        Slot g_head, g_gauge;
+        Slot g_head, g_gauge, g_model;
         int g_body = -1;
         volatile int g_watch = -1;      // the head node, for the hook
         bool g_on = false;
         bool g_have_pose = false;
         Mat g_hand, g_look;             // tracking space, this frame's
+        Mat g_held;                     // the hand as the gun's model has it
+        bool g_apart = false;           // which is not g_hand
         Mat g_gun;                      // the head node in the world, as placed
         bool g_placed = false;
         float g_aim = 10.0f;            // metres from the barrel to the target
@@ -170,18 +172,24 @@ namespace hrvr
             memcpy(base, m, sizeof(m));
         }
 
+        // Where the head node goes for a hand.
+        void at_hand(const Mat hand, const Mat base, Mat gun)
+        {
+            mul(hand, base, gun);
+            to_node_axes(gun);
+            const float hold[3] = { config().gun_x, config().gun_y, config().gun_z };
+            for (int j = 0; j < 3; ++j)
+                for (int i = 0; i < 3; ++i)
+                    gun[3][j] -= hold[i] * gun[i][j];
+        }
+
         // Puts the head node at the hand and the gauge back by the head.
         void place()
         {
             g_head.read();
             Mat base, body, gun, inv;
             make_base(base);
-            mul(g_hand, base, gun);
-            to_node_axes(gun);
-            const float hold[3] = { config().gun_x, config().gun_y, config().gun_z };
-            for (int j = 0; j < 3; ++j)
-                for (int i = 0; i < 3; ++i)
-                    gun[3][j] -= hold[i] * gun[i][j];
+            at_hand(g_hand, base, gun);
             memcpy(g_gun, gun, sizeof(gun));
             g_placed = true;
             const BYTE* b = node(g_body);
@@ -192,6 +200,23 @@ namespace hrvr
             memcpy(g_head.our_pos, m[3], 12);
             to_quat(m, g_head.our_quat);
             g_head.write();
+
+            // Shots leave along the head node; the model stays in the hand.
+            if (g_model.index >= 0 && g_apart)
+            {
+                Mat held, want;
+                g_model.read();
+                at_hand(g_held, base, held);
+                local(g_model.pos, g_model.quat, m);
+                mul(m, held, want);
+                rigid_inverse(gun, inv);
+                mul(want, inv, m);
+                memcpy(g_model.our_pos, m[3], 12);
+                to_quat(m, g_model.our_quat);
+                g_model.write();
+            }
+            else if (g_model.index >= 0)
+                g_model.put_back();
 
             if (g_gauge.index < 0)
                 return;
@@ -211,6 +236,12 @@ namespace hrvr
             const Mat upright = { { y, -x, 0, 0 }, { x, y, 0, 0 }, { 0, 0, 1, 0 },
                                   { look[3][0], look[3][1], look[3][2], 1 } };
             local(g_gauge.pos, g_gauge.quat, m);
+            // A gun in the left hand would cover it: mirrored to the right.
+            if (config().left_handed)
+                for (int i = 0; i < 4; ++i)
+                    for (int j = 0; j < 3; ++j)
+                        if ((i == 0) != (j == 0))
+                            m[i][j] = -m[i][j];
             mul(m, upright, want);
             rigid_inverse(gun, inv);
             mul(want, inv, m);
@@ -276,7 +307,9 @@ namespace hrvr
             const int hand = config().left_handed ? 0 : 1;
             if (!v.valid || !v.hand_valid[hand])
                 return;
-            memcpy(g_hand, v.hand[hand], sizeof(Mat));
+            memcpy(g_held, v.hand[hand], sizeof(Mat));
+            shot_pose(g_held, g_hand);
+            g_apart = config().crosshair_free;
             memcpy(g_look, v.head, sizeof(Mat));
             g_have_pose = true;
         }
@@ -374,6 +407,14 @@ namespace hrvr
                    p[2] > -0.6f && p[2] < -0.1f;
         }
 
+        // The gun hangs at the right, below the eye; the rest has no offset.
+        bool is_model(int i)
+        {
+            const float* p = (const float*)(node(i) + kLocalPos);
+            return p[0] > 0.1f && p[0] < 0.5f && p[1] > -0.4f && p[1] < 0.6f &&
+                   p[2] > -0.9f && p[2] < -0.15f;
+        }
+
         void let_go(const char* why)
         {
             if (g_on)
@@ -388,6 +429,9 @@ namespace hrvr
                 if (g_gauge.index >= 0 && g_gauge.index < node_count() &&
                     link(g_gauge.index).parent == head)
                     g_gauge.put_back();
+                if (g_model.index >= 0 && g_model.index < node_count() &&
+                    link(g_model.index).parent == head)
+                    g_model.put_back();
                 if (same)
                     g_head.put_back();
                 touch(head);
@@ -395,6 +439,7 @@ namespace hrvr
             g_watch = -1;
             g_head = Slot();
             g_gauge = Slot();
+            g_model = Slot();
             g_body = -1;
         }
     }
@@ -452,6 +497,17 @@ namespace hrvr
                     log("hands: gauge node %d", i);
                     break;
                 }
+        if (g_model.index >= 0 && up(g_model.index) != head)
+            g_model = Slot();
+        if (g_model.index < 0)
+            for (int i = link(head).child, n = 0; i >= 0 && i < count && n < 64;
+                 i = link(i).next, ++n)
+                if (is_model(i))
+                {
+                    g_model.index = i;
+                    log("hands: gun node %d", i);
+                    break;
+                }
         if (!g_have_heading)
             return false;
         make_base(base);
@@ -482,7 +538,7 @@ namespace hrvr
         // The upper half is the player's own collision group.
         unsigned g_shot_flags = 0x5405205E;
         // Ahead of the grip, on the barrel; from the game's eye.
-        const float kBarrel[3] = { 0.23f, 0.35f, -0.14f };
+        const float kBarrel[3] = { 0.23f, kBarrelStart, -0.14f };
 
         void barrel(float* out)
         {
@@ -612,6 +668,29 @@ namespace hrvr
                 world, nullptr, &in, &out);
             return out.fraction * far_away;
         }
+    }
+
+    void barrel_point(const Mat hand, float ahead, float above, float out[3])
+    {
+        const Config& c = config();
+        for (int j = 0; j < 3; ++j)
+            out[j] = hand[3][j] + (kBarrel[0] - c.gun_x) * hand[0][j] +
+                     (kBarrel[2] + above - c.gun_z) * hand[1][j] -
+                     (ahead - c.gun_y) * hand[2][j];
+    }
+
+    void shot_pose(const Mat hand, Mat out)
+    {
+        const Config& c = config();
+        memcpy(out, hand, sizeof(Mat));
+        if (!c.crosshair_free)
+            return;
+        float was[3], is[3];
+        barrel_point(hand, kBarrelStart, 0, was);
+        vr_aim_turn(hand, c.crosshair_pitch, c.crosshair_yaw, out);
+        barrel_point(out, kBarrelStart, 0, is);
+        for (int j = 0; j < 3; ++j)
+            out[3][j] += was[j] - is[j];
     }
 
     bool hands_aim(float point[3])

@@ -1,4 +1,5 @@
 #include "settings_menu.h"
+#include "aim_target.h"
 #include "camera.h"
 #include "dev_command.h"
 #include "menu_buttons.h"
@@ -20,8 +21,9 @@ namespace hrvr
     namespace
     {
         const int kSize = 1024;             // pixels, square
-        const float kDistance = 1.0f;       // metres
+        const float kNear = 1.0f, kTarget = 5.0f;   // metres
         const float kLeft = 15.0f, kDown = 10.0f, kWidth = 38.0f;   // degrees
+        const float kTargetWidth = 30.0f;
         const float kWheelDown = 8.0f, kWheelWidth = 28.0f;
         const DWORD kHold = 600, kHoldSticks = 1000, kPulse = 150;  // ms
 
@@ -30,9 +32,11 @@ namespace hrvr
         bool g_context = false, g_backend = false;
         MenuPanel g_panel{};
         float g_centre[3], g_right[3], g_up[3];     // metres
+        float g_distance = kNear;
         unsigned g_placed = 0;              // the recentring it was placed after
         bool g_click_ready = false;         // the trigger was let go since opening
         bool g_just_opened = false;
+        int g_pointer = 1;                  // the hand that points: 0 left, 1 right
         const char* g_tip = nullptr;
         bool g_preview = false;             // the vignette slider is held
 
@@ -41,8 +45,10 @@ namespace hrvr
             if (open == g_open)
                 return;
             g_open = open;
+            target_stop(false);
             pad_hold();
             g_just_opened = open;
+            g_pointer = config().left_handed ? 0 : 1;
             g_click_ready = false;
             log("menu: %s", open ? "opened" : "closed");
         }
@@ -80,7 +86,9 @@ namespace hrvr
             }
             if (!press && down && !used)
             {
-                if (g_open)
+                if (target_on())
+                    target_stop(false);
+                else if (g_open)
                     set_open(false);
                 else
                     g_pulse_end = (now + kPulse) | 1;
@@ -128,8 +136,9 @@ namespace hrvr
         }
 
         // Before the head and a little to the left, facing it. It then stays.
-        void place(const VrView& v, float left, float down)
+        void place(const VrView& v, float left, float down, float distance = kNear)
         {
+            g_distance = distance;
             const float scale = config().world_scale;
             float fx = -v.head[2][0], fz = -v.head[2][2];
             const float n = sqrtf(fx * fx + fz * fz);
@@ -142,7 +151,7 @@ namespace hrvr
             const float gz = fz * cosf(a) - fx * sinf(a);
             const float d[3] = { gx * cosf(p), sinf(p), gz * cosf(p) };
             for (int j = 0; j < 3; ++j)
-                g_centre[j] = v.head[3][j] / scale + d[j] * kDistance;
+                g_centre[j] = v.head[3][j] / scale + d[j] * g_distance;
             g_right[0] = -gz;
             g_right[1] = 0;
             g_right[2] = gx;
@@ -156,7 +165,7 @@ namespace hrvr
         float corners(float degrees)
         {
             const float scale = config().world_scale;
-            const float half = kDistance * tanf(degrees * 0.5f * 0.0174533f);
+            const float half = g_distance * tanf(degrees * 0.5f * 0.0174533f);
             for (int i = 0; i < 4; ++i)
                 for (int j = 0; j < 3; ++j)
                     g_panel.corner[i][j] = scale * (g_centre[j] +
@@ -165,12 +174,29 @@ namespace hrvr
             return half;
         }
 
+        // The other hand's trigger makes that one point: the gun hand is then
+        // free to aim. That pull does nothing else.
+        void choose_pointer(const VrInput& in)
+        {
+            static bool was[2];
+            for (int h = 0; h < 2; ++h)
+            {
+                const bool down = in.trigger[h] > 0.6f;
+                if (down && !was[h] && h != g_pointer && in.trigger[1 - h] < 0.3f)
+                {
+                    g_pointer = h;
+                    g_click_ready = false;
+                }
+                was[h] = down;
+            }
+        }
+
         // Where the hand points: u, v from the top left.
         bool aim(const VrView& v, float at[2])
         {
             const float scale = config().world_scale;
             const float half = corners(kWidth);
-            const int hand = config().left_handed ? 0 : 1;
+            const int hand = g_pointer;
             g_panel.has_laser = v.valid && v.hand_valid[hand];
             g_panel.hit = false;
             if (!g_panel.has_laser)
@@ -367,11 +393,33 @@ namespace hrvr
         void gun_page(Config& c)
         {
             const Config defaults;
-            ImGui::SeparatorText("Angle in the hand");
-            slider("Up / down", &c.aim_pitch, -60, 60, "%.1f deg", kHands,
-                   L"aim_pitch", "Tilts the barrel up or down. Shots follow it.");
-            slider("Left / right", &c.aim_yaw, -45, 45, "%.1f deg", kHands,
-                   L"aim_yaw", "Turns the barrel left or right. Shots follow it.");
+            ImGui::SeparatorText("Aim: where the crosshair goes");
+            // In menus there is no barrel to go by.
+            ImGui::BeginDisabled(c.crosshair_free && !camera_in_game());
+            if (ImGui::Button("Set it with a target"))
+                target_start();
+            tip("Aim at a target and pull the trigger. It turns the gun in your "
+                "hand, or only the crosshair when that is uncoupled. The game "
+                "goes on meanwhile.");
+            ImGui::EndDisabled();
+            slider("Gun up / down", &c.aim_pitch, -60, 60, "%.1f deg", kHands,
+                   L"aim_pitch", "Tilts the gun in your hand. The crosshair goes "
+                   "with it.");
+            slider("Gun left / right", &c.aim_yaw, -60, 60, "%.1f deg", kHands,
+                   L"aim_yaw", "Turns the gun in your hand. The crosshair goes "
+                   "with it.");
+            toggle("Uncouple crosshair", &c.crosshair_free, kHands, L"crosshair_free",
+                   "Gives crosshair and shots an angle of their own, for when "
+                   "they do not leave along the barrel.");
+            if (c.crosshair_free)
+            {
+                slider("Crosshair up / down", &c.crosshair_pitch, -60, 60, "%.1f deg",
+                       kHands, L"crosshair_pitch", "Moves crosshair and shots; "
+                       "the gun stays as it is.");
+                slider("Crosshair left / right", &c.crosshair_yaw, -60, 60, "%.1f deg",
+                       kHands, L"crosshair_yaw", "Moves crosshair and shots; "
+                       "the gun stays as it is.");
+            }
             ImGui::SeparatorText("Where the hand holds it");
             slider("Sideways", &c.gun_x, -0.5f, 0.5f, "%.2f m", kHands,
                    L"gun_right", "Slides the gun sideways in your hand.");
@@ -383,11 +431,27 @@ namespace hrvr
             {
                 save(kHands, L"aim_pitch", c.aim_pitch = defaults.aim_pitch);
                 save(kHands, L"aim_yaw", c.aim_yaw = defaults.aim_yaw);
+                save(kHands, L"crosshair_free", 0);
+                save(kHands, L"crosshair_pitch", c.crosshair_pitch = 0);
+                save(kHands, L"crosshair_yaw", c.crosshair_yaw = 0);
+                c.crosshair_free = false;
                 save(kHands, L"gun_right", c.gun_x = defaults.gun_x);
                 save(kHands, L"gun_forward", c.gun_y = defaults.gun_y);
                 save(kHands, L"gun_up", c.gun_z = defaults.gun_z);
             }
-            tip("Puts all five of these back.");
+            tip("Puts the aim and the place in the hand back.");
+            ImGui::SeparatorText("Two-handed hold");
+            static const char* const hold[] = { "Off", "Hold the grip", "Press the grip" };
+            for (int i = 0; i < 3; ++i)
+            {
+                if (choice(hold[i], c.two_handed == i, i == 0))
+                {
+                    c.two_handed = i;
+                    save(kHands, L"two_handed", float(i));
+                }
+                tip("Put the other hand to the front of the gun and grip. Hold: "
+                    "until you let go. Press: until you press again.");
+            }
         }
 
         void display_page(Config& c)
@@ -522,9 +586,11 @@ namespace hrvr
                 }
                 ImGui::Separator();
                 ImGui::PushTextWrapPos(0);
-                ImGui::TextUnformatted(g_tip ? g_tip :
-                    "Point and pull the trigger; hold it to drag a slider. "
-                    "B or X closes this menu.");
+                ImGui::TextUnformatted(g_tip ? g_tip : c.left_handed
+                    ? "Pull the trigger to press, hold it to drag. The other hand's "
+                      "trigger gives that hand the pointer. Y or A closes this menu."
+                    : "Pull the trigger to press, hold it to drag. The other hand's "
+                      "trigger gives that hand the pointer. B or X closes this menu.");
                 ImGui::PopTextWrapPos();
             }
             ImGui::End();
@@ -536,7 +602,7 @@ namespace hrvr
         {
             if (!ready(dev))
                 return false;
-            const int hand = config().left_handed ? 0 : 1;
+            const int hand = g_pointer;
             ImGui_ImplDX9_NewFrame();
             ImGuiIO& io = ImGui::GetIO();
             static LARGE_INTEGER freq{}, last{};
@@ -549,7 +615,9 @@ namespace hrvr
             io.DeltaTime = dt > 0.0001f && dt < 0.1f ? dt : 1.0f / 90;
             io.DisplaySize = ImVec2(float(kSize), float(kSize));
 
-            const bool press = in.trigger[hand] > 0.6f || in.primary[hand];
+            // The off hand's lower button closes the menu.
+            const bool press = in.trigger[hand] > 0.6f ||
+                (hand == (config().left_handed ? 0 : 1) && in.primary[hand]);
             if (!press)
                 g_click_ready = true;
             // A drag goes on when the hand strays off the panel.
@@ -570,7 +638,8 @@ namespace hrvr
             return paint(dev);
         }
 
-        bool draw_wheel(IDirect3DDevice9* dev)
+        // A picture without a pointer, made by one function.
+        bool draw_plain(IDirect3DDevice9* dev, void (*make)(float size))
         {
             if (!ready(dev))
                 return false;
@@ -581,7 +650,7 @@ namespace hrvr
             io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             io.AddMouseButtonEvent(0, false);
             ImGui::NewFrame();
-            wheel_build(float(kSize));
+            make(float(kSize));
             return paint(dev);
         }
 
@@ -631,7 +700,12 @@ namespace hrvr
         const VrInput in = vr_input();
         buttons(in);
         const int gun = config().left_handed ? 0 : 1;
-        if (g_open && in.active && in.secondary[gun])
+        static bool was_back = false;
+        const bool back_down = in.active && in.secondary[gun];
+        const bool back = back_down && !was_back;
+        was_back = back_down;
+        g_panel.alone = false;
+        if (g_open && back && !target_on())
             set_open(false);
         bool opened;
         if (wheel_frame(in, &opened) && v.valid)
@@ -640,13 +714,35 @@ namespace hrvr
                 place(v, 0, kWheelDown);
             corners(kWheelWidth);
             g_panel.has_laser = g_panel.hit = false;
-            return draw_wheel(dev);
+            return draw_plain(dev, wheel_build);
         }
         if (!g_open || !v.valid)
             return false;
+        static bool target = false;
+        if (target != target_on())
+        {
+            target = !target;
+            g_just_opened = true;
+            g_click_ready = false;      // the same pull is not for the other
+        }
+        if (target)
+        {
+            if (g_just_opened || g_placed != vr_recentres())
+                place(v, 0, 0, kTarget);
+            g_just_opened = false;
+            const float scale = config().world_scale;
+            const float half = corners(kTargetWidth) * scale;
+            const float middle[3] = { g_centre[0] * scale, g_centre[1] * scale,
+                                      g_centre[2] * scale };
+            target_frame(v, in, back, middle, g_right, g_up, half);
+            g_panel.has_laser = g_panel.hit = false;
+            g_panel.alone = !camera_in_game();   // no gun to see there
+            return draw_plain(dev, target_build);
+        }
         if (g_just_opened || g_placed != vr_recentres())
             place(v, kLeft, kDown);
         g_just_opened = false;
+        choose_pointer(in);
         float at[2];
         const bool hit = aim(v, at);
         return draw(dev, in, hit ? at : nullptr) && g_open;

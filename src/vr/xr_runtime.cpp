@@ -6,10 +6,16 @@
 
 #include <windows.h>
 
+// HRVR_D3D11: Hard Reset Redux, whose own device the runtime takes as it is.
+#ifdef HRVR_D3D11
+#include <d3d11.h>
+#define XR_USE_GRAPHICS_API_D3D11
+#else
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
 #define XR_USE_GRAPHICS_API_VULKAN
+#endif
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
@@ -22,6 +28,18 @@
 
 namespace hrvr
 {
+#ifdef HRVR_D3D11
+#define HRVR_GRAPHICS_EXTENSION XR_KHR_D3D11_ENABLE_EXTENSION_NAME
+#define HRVR_BITS "64-bit"
+    typedef XrSwapchainImageD3D11KHR SwapchainImage;
+    const XrStructureType kSwapchainImageType = XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR;
+#else
+#define HRVR_GRAPHICS_EXTENSION XR_KHR_VULKAN_ENABLE_EXTENSION_NAME
+#define HRVR_BITS "32-bit"
+    typedef XrSwapchainImageVulkanKHR SwapchainImage;
+    const XrStructureType kSwapchainImageType = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR;
+#endif
+
     // The gun was placed in the hand with a Reverb G2, whose OpenVR grip pose
     // sits here seen from the palm (measured under SteamVR: 5.04 degrees about
     // x, 0.55 cm down and 9.69 cm back). OpenXR's grip pose is the palm on
@@ -55,12 +73,16 @@ namespace hrvr
         bool g_have_frame_controller = false;
         bool g_same_views = false;      // see oxr_same_views
 
-        // XR_KHR_vulkan_enable. Extension functions are not exported by the
+        // The graphics extension. Extension functions are not exported by the
         // loader; they come from xrGetInstanceProcAddr.
+#ifdef HRVR_D3D11
+        PFN_xrGetD3D11GraphicsRequirementsKHR p_GetGraphicsRequirements = nullptr;
+#else
         PFN_xrGetVulkanGraphicsRequirementsKHR p_GetVulkanGraphicsRequirements = nullptr;
         PFN_xrGetVulkanInstanceExtensionsKHR p_GetVulkanInstanceExtensions = nullptr;
         PFN_xrGetVulkanDeviceExtensionsKHR p_GetVulkanDeviceExtensions = nullptr;
         PFN_xrGetVulkanGraphicsDeviceKHR p_GetVulkanGraphicsDevice = nullptr;
+#endif
 
         XrSession g_session = XR_NULL_HANDLE;
         XrSessionState g_state = XR_SESSION_STATE_UNKNOWN;
@@ -94,7 +116,7 @@ namespace hrvr
         XrSwapchain g_swapchain = XR_NULL_HANDLE;
         unsigned g_swapchain_w = 0, g_swapchain_h = 0;
         int64_t g_swapchain_format = 0;
-        std::vector<XrSwapchainImageVulkanKHR> g_swapchain_images;
+        std::vector<SwapchainImage> g_swapchain_images;
         bool g_swapchain_acquired = false;
 
         // Controllers.
@@ -212,14 +234,14 @@ namespace hrvr
             }
             log("xr: runtime extensions: %s", names.c_str());
 
-            if (!has_extension(exts, XR_KHR_VULKAN_ENABLE_EXTENSION_NAME))
+            if (!has_extension(exts, HRVR_GRAPHICS_EXTENSION))
             {
-                set_error("the OpenXR runtime has no XR_KHR_vulkan_enable");
+                set_error("the OpenXR runtime has no %s", HRVR_GRAPHICS_EXTENSION);
                 return XR_ERROR_EXTENSION_NOT_PRESENT;
             }
 
             std::vector<const char*> enabled;
-            enabled.push_back(XR_KHR_VULKAN_ENABLE_EXTENSION_NAME);
+            enabled.push_back(HRVR_GRAPHICS_EXTENSION);
             g_have_hp_controller = has_extension(exts,
                 XR_EXT_HP_MIXED_REALITY_CONTROLLER_EXTENSION_NAME);
             if (g_have_hp_controller)
@@ -698,8 +720,8 @@ namespace hrvr
             log("xr: runtime manifest from hrvr.ini: %S", config().xr_runtime_json);
         }
 
-        // Which runtime each kind of game gets: this one is 32-bit, so it
-        // reads the WOW6432Node value.
+        // Which runtime each kind of game gets: a 32-bit one reads the
+        // WOW6432Node value.
         for (int view = 0; view < 2; ++view)
         {
             wchar_t active[MAX_PATH]{};
@@ -716,17 +738,20 @@ namespace hrvr
         XrResult r = create_instance();
         if (r == XR_ERROR_RUNTIME_UNAVAILABLE && !config().xr_runtime_json[0])
         {
-            // No 32-bit runtime is registered (HKLM\SOFTWARE\WOW6432Node\
-            // Khronos\OpenXR\1\ActiveRuntime). Virtual Desktop ships one;
-            // use it if it is installed.
+            // No runtime is registered for this kind of game. Virtual
+            // Desktop ships one; use it if it is installed.
             wchar_t program_files[MAX_PATH]{};
             wchar_t vdxr[MAX_PATH]{};
             if (GetEnvironmentVariableW(L"ProgramW6432", program_files, MAX_PATH))
                 swprintf_s(vdxr, L"%s\\Virtual Desktop Streamer\\OpenXR\\"
+#ifdef HRVR_D3D11
+                           L"virtualdesktop-openxr.json", program_files);
+#else
                            L"virtualdesktop-openxr-32.json", program_files);
+#endif
             if (vdxr[0] && file_exists(vdxr))
             {
-                log("xr: no active 32-bit OpenXR runtime; trying %S", vdxr);
+                log("xr: no active " HRVR_BITS " OpenXR runtime; trying %S", vdxr);
                 SetEnvironmentVariableW(L"XR_RUNTIME_JSON", vdxr);
                 r = create_instance();
             }
@@ -736,7 +761,7 @@ namespace hrvr
             if (!g_error[0])
                 set_error("xrCreateInstance failed: %s%s", result_name(r),
                           r == XR_ERROR_RUNTIME_UNAVAILABLE
-                              ? " (no 32-bit OpenXR runtime is active)" : "");
+                              ? " (no " HRVR_BITS " OpenXR runtime is active)" : "");
             destroy_instance();
             return false;
         }
@@ -751,6 +776,14 @@ namespace hrvr
                 (unsigned)XR_VERSION_PATCH(props.runtimeVersion));
         }
 
+#ifdef HRVR_D3D11
+        if (!load_proc("xrGetD3D11GraphicsRequirementsKHR", &p_GetGraphicsRequirements))
+        {
+            set_error("the runtime is missing XR_KHR_D3D11_enable's entry point");
+            destroy_instance();
+            return false;
+        }
+#else
         if (!load_proc("xrGetVulkanGraphicsRequirementsKHR", &p_GetVulkanGraphicsRequirements) ||
             !load_proc("xrGetVulkanInstanceExtensionsKHR", &p_GetVulkanInstanceExtensions) ||
             !load_proc("xrGetVulkanDeviceExtensionsKHR", &p_GetVulkanDeviceExtensions) ||
@@ -760,6 +793,7 @@ namespace hrvr
             destroy_instance();
             return false;
         }
+#endif
 
         XrSystemGetInfo get{XR_TYPE_SYSTEM_GET_INFO};
         get.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
@@ -777,6 +811,7 @@ namespace hrvr
         if (XR_SUCCEEDED(xrGetSystemProperties(g_instance, g_system, &system)))
             strcpy_s(g_system_name, system.systemName);
 
+#ifndef HRVR_D3D11
         // DXVK creates the Vulkan instance and device, so it has to be told
         // which extensions the runtime wants on each. The fork's OpenXR
         // extension provider reads these.
@@ -792,6 +827,7 @@ namespace hrvr
         SetEnvironmentVariableA("HRVR_XR_VK_DEVICE_EXTENSIONS", device_exts.c_str());
         log("xr: Vulkan instance extensions: %s", instance_exts.c_str());
         log("xr: Vulkan device extensions: %s", device_exts.c_str());
+#endif
         return true;
     }
 
@@ -831,6 +867,31 @@ namespace hrvr
             return false;
 
         // Mandatory before xrCreateSession, whatever it says.
+#ifdef HRVR_D3D11
+        XrGraphicsRequirementsD3D11KHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
+        if (!ok(p_GetGraphicsRequirements(g_instance, g_system, &req),
+                "xrGetD3D11GraphicsRequirementsKHR"))
+            return false;
+
+        // The runtime names the GPU the headset is on; the game has already
+        // chosen one.
+        ID3D11Device* const dev = (ID3D11Device*)vk.device;
+        IDXGIDevice* dxgi = nullptr;
+        IDXGIAdapter* adapter = nullptr;
+        DXGI_ADAPTER_DESC ad{};
+        if (SUCCEEDED(dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgi)) &&
+            SUCCEEDED(dxgi->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetDesc(&ad)) &&
+            memcmp(&ad.AdapterLuid, &req.adapterLuid, sizeof(LUID)))
+            log("xr: WARNING -- the runtime wants a different GPU from the one "
+                "the game is rendering on; the session will probably be refused");
+        if (adapter)
+            adapter->Release();
+        if (dxgi)
+            dxgi->Release();
+
+        XrGraphicsBindingD3D11KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};
+        binding.device = dev;
+#else
         XrGraphicsRequirementsVulkanKHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN_KHR};
         if (!ok(p_GetVulkanGraphicsRequirements(g_instance, g_system, &req),
                 "xrGetVulkanGraphicsRequirementsKHR"))
@@ -852,6 +913,7 @@ namespace hrvr
         binding.device = (VkDevice)vk.device;
         binding.queueFamilyIndex = vk.queue_family;
         binding.queueIndex = vk.queue_index;
+#endif
 
         XrSessionCreateInfo info{XR_TYPE_SESSION_CREATE_INFO};
         info.next = &binding;
@@ -885,8 +947,12 @@ namespace hrvr
         }
 
         attach_actions();
+#ifdef HRVR_D3D11
+        log("xr: session created (Direct3D 11)");
+#else
         log("xr: session created (Vulkan queue family %u, index %u)",
             vk.queue_family, vk.queue_index);
+#endif
         return true;
     }
 
@@ -1079,12 +1145,19 @@ namespace hrvr
         std::vector<int64_t> formats(count);
         xrEnumerateSwapchainFormats(g_session, count, &count, formats.data());
 
+#ifdef HRVR_D3D11
+        // The game's back buffer is RGBA8 holding gamma-encoded colour; an
+        // sRGB swapchain takes it bit for bit and tells the compositor how
+        // to read it.
+        const int64_t wanted[] = { DXGI_FORMAT_R8G8B8A8_UNORM_SRGB };
+#else
         // The game's back buffer is BGRA8 holding gamma-encoded colour. An
         // sRGB swapchain of the same layout takes it bit for bit and tells
         // the compositor how to read it. UNORM would be read as linear and
         // come out too dark; RGBA needs a converting blit instead of a copy.
         const int64_t wanted[] = { VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R8G8B8A8_SRGB,
                                    VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM };
+#endif
         g_swapchain_format = 0;
         for (int64_t want : wanted)
         {
@@ -1103,7 +1176,7 @@ namespace hrvr
             for (int64_t f : formats)
                 list += std::to_string((long long)f) + " ";
             log("xr: the runtime offers no 8-bit RGBA swapchain format "
-                "(VkFormat list: %s)", list.c_str());
+                "(format list: %s)", list.c_str());
             return false;
         }
 
@@ -1130,7 +1203,7 @@ namespace hrvr
 
         count = 0;
         xrEnumerateSwapchainImages(g_swapchain, 0, &count, nullptr);
-        g_swapchain_images.assign(count, {XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR});
+        g_swapchain_images.assign(count, {kSwapchainImageType});
         if (!count ||
             !ok(xrEnumerateSwapchainImages(g_swapchain, count, &count,
                     (XrSwapchainImageBaseHeader*)g_swapchain_images.data()),
@@ -1141,7 +1214,7 @@ namespace hrvr
         }
         g_swapchain_w = width;
         g_swapchain_h = height;
-        log("xr: swapchain %ux%u, VkFormat %d, %u images", width, height,
+        log("xr: swapchain %ux%u, format %d, %u images", width, height,
             (int)g_swapchain_format, count);
         return true;
     }
@@ -1170,7 +1243,11 @@ namespace hrvr
             oxr_swapchain_release();
             return false;
         }
+#ifdef HRVR_D3D11
+        *vk_image = (uint64_t)g_swapchain_images[index].texture;
+#else
         *vk_image = (uint64_t)g_swapchain_images[index].image;
+#endif
         return true;
     }
 

@@ -3,7 +3,8 @@
 //
 // SteamVR's OpenXR looks for them under a name the headset's driver does not
 // have and drops them. OpenVR has them, but one process cannot be both, so
-// hrvr_launcher.exe is started once more to read them there.
+// hrvr_launcher.exe is started once more to read them there. Redux has no
+// launcher of ours: there it is hrvr_buttons.exe.
 
 namespace hrvr
 {

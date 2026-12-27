@@ -29,9 +29,12 @@ namespace hrvr
         bool hand_valid[2]; // left, right
         Mat hand[2];        // where it points (-Z), at the grip
         Mat point[2];       // the same without the player's gun angle
+        Mat palm[2];        // the middle of the palm
     };
     // How far the two lenses together see from straight ahead, as tangents.
     void vr_reach(const VrView& v, float* across, float* up);
+    // A hand's pointing pose with the gun turned in it, degrees up and right.
+    void vr_aim_turn(const Mat point, float up, float right, Mat out);
     // The poses the next frame is to be drawn with. Any thread.
     VrView vr_view();
 

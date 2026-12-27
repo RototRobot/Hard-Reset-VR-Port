@@ -51,8 +51,18 @@ namespace hrvr
         float turn_speed = 120.0f;      // degrees a second
         float aim_pitch = 0.0f;         // degrees, added to the pointing pose
         float aim_yaw = 0.0f;
+        // Crosshair and shots with an angle of their own, from the gun's.
+        bool crosshair_free = false;
+        float crosshair_pitch = 0.0f, crosshair_yaw = 0.0f;
         // Where the hand holds the gun, from the game's eye: right, forward, up.
         float gun_x = 0.20f, gun_y = 0.25f, gun_z = -0.25f;
+        // Redux: how steeply the hand holds the katana, above where it points,
+        // and how fast its tip must go to cut (metres a second).
+        float sword_pitch = 50.0f, swing_speed = 4.5f;
+        bool katana_always = false;     // before the game hands it over
+        // The off hand takes the barrel too: 1 = while its grip is held,
+        // 2 = one press takes it, the next lets go.
+        int two_handed = 1;
         float rumble = 1.0f;
         // Developer: simulated controllers for the simulated headset.
         bool log_traces = false;        // the scripts' ray casts
@@ -74,6 +84,10 @@ namespace hrvr
         float fake_sway = 0.0f;         // degrees the hand swings
         float fake_walk = 0.0f;         // left stick, forward
         float fake_turn = 0.0f;         // right stick
+        // From the command file, see dev_command.cpp.
+        bool fake_off_on = false, fake_off_primary = false, fake_gun_secondary = false;
+        float fake_off[3]{}, fake_grip = 0.0f, fake_trigger = 0.0f,
+              fake_off_trigger = 0.0f;
         int fake_buttons = 0;           // XInput bits, pulsed
 
         // Used by the copied runtime layer; not offered in the ini.

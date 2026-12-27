@@ -1,7 +1,8 @@
 #pragma once
 // For tests. With `[developer] command_file = 1`, a line in hrvr_command.txt
 // beside the game is run like one of the game's key bindings and the file is
-// removed (`point X Y` moves fake_point). What the game's scripts print then goes into the log.
+// removed (`point X Y` moves fake_point,
+// `gun YAW PITCH TRIGGER [B]` and `off X Y Z GRIP [X [TRIGGER]]` the simulated hands). What the game's scripts print then goes into the log.
 
 namespace hrvr
 {

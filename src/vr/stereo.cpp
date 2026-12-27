@@ -2,8 +2,10 @@
 #include "camera.h"
 #include "dev_command.h"
 #include "hands.h"
+#include "panels.h"
 #include "pad.h"
 #include "settings_menu.h"
+#include "two_hands.h"
 #include "vr_session.h"
 #include "window.h"
 #include "shaders/blur_ps.h"
@@ -148,6 +150,7 @@ namespace hrvr
         // in a headset is out of sight. This puts it on a panel along the
         // game's aim, so the crosshair stays where the shots go.
         bool g_hud_on = false;
+        bool g_hand_eye = false;        // see stereo_eye
         const float kMenuFrame = 0.59f; // from the main menu's camera, metres
         // Screen (x, y, 0, 1) to this eye's clip space, for the kinds of
         // drawing: the panel, the crosshair, what fills the whole view and
@@ -709,7 +712,10 @@ namespace hrvr
                 *draws = want;
             if (config().speed_blur != 1)
                 return 0;
-            return *(const float*)0x00F7BC14 * *(const float*)0x00F7BC18;
+            const float strength = *(const float*)0x00F7BC14;
+            const float alpha = *(const float*)0x00F7BC18;
+            // What they are after a load, until the first sprint or explosion.
+            return strength == 0.001f && alpha == 1.0f ? 0 : strength * alpha;
         }
 
         IDirect3DTexture9* g_post = nullptr;    // copy of the eye being done
@@ -779,6 +785,64 @@ namespace hrvr
             return true;
         }
 
+        // The hand without the gun: a see-through cube.
+        bool hand_draw(IDirect3DDevice9* dev, const VrView& v)
+        {
+            const OffHand state = two_hands_state();
+            const int off = config().left_handed ? 1 : 0;
+            if (state == OffHand::Hidden || !v.hand_valid[off] || !room_ready(dev))
+                return false;
+            const Mat& m = v.palm[off];
+            const float half = 0.035f * config().world_scale;
+            const DWORD alpha = state == OffHand::Away ? 0x60000000 : 0x98000000;
+            // Grey; lighter where it can take the gun.
+            const float grey = state == OffHand::Away ? 150.0f : 225.0f;
+            RoomDraw room;
+            room.begin(dev);
+            dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            dev->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+            dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+            dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+            dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+            dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+            dev->SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+            for (int e = 0; e < 2; ++e)
+            {
+                room.eye(v, e);
+                Mat eye;
+                mul(v.eye[e], v.head, eye);
+                for (int f = 0; f < 6; ++f)
+                {
+                    // Only the sides that face the eye: they never overlap.
+                    const int a = f / 2, b = (a + 1) % 3, d = (a + 2) % 3;
+                    const float s = f & 1 ? half : -half;
+                    float facing = 0;
+                    for (int j = 0; j < 3; ++j)
+                        facing += (eye[3][j] - m[3][j] - m[a][j] * s) * m[a][j] * s;
+                    if (facing <= 0)
+                        continue;
+                    // Lit from above.
+                    const float light = 0.75f + 0.25f * m[a][1] * (f & 1 ? 1.0f : -1.0f);
+                    const DWORD colour = alpha | DWORD(grey * light) * 0x010101;
+                    Dot q[4];
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        float at[3];
+                        for (int j = 0; j < 3; ++j)
+                            at[j] = m[3][j] + m[a][j] * s +
+                                    m[b][j] * (i & 1 ? half : -half) +
+                                    m[d][j] * (i & 2 ? half : -half);
+                        q[i] = { at[0], at[1], at[2], colour };
+                    }
+                    dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(q[0]));
+                }
+            }
+            room.end();
+            return true;
+        }
+
         // The settings menu, over everything in both eyes.
         void menu_draw(IDirect3DDevice9* dev, const VrView& v)
         {
@@ -811,6 +875,8 @@ namespace hrvr
             for (int e = 0; e < 2; ++e)
             {
                 room.eye(v, e);
+                if (m.alone)
+                    dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF06090B, 1.0f, 0);
                 dev->SetFVF(D3DFVF_XYZ | D3DFVF_TEX1);
                 dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
                 dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
@@ -1050,6 +1116,7 @@ namespace hrvr
                     headset_camera(mono, base, v, eye);
                     hud_place(game, base, hands, aim, menu, v, eye);
                     shadow_space(game);
+                    g_hand_eye = hands;
                 }
                 else
                     shift_camera(mono, eye ? half : -half);
@@ -1067,7 +1134,7 @@ namespace hrvr
                     log("stereo: eye %d starts with %u flares", eye,
                         *(unsigned*)(snap + kFlareCount));
                 render(flags);
-                g_hud_on = g_shadow_on = g_hud_live = false;
+                g_hud_on = g_shadow_on = g_hud_live = g_hand_eye = false;
                 if (eye && own_pool)
                     swap_flares();
                 if (capture_on())
@@ -1102,6 +1169,15 @@ namespace hrvr
                 log("stereo: saved both eyes of frame %u", capture_frame_number());
             }
         }
+    }
+
+    bool stereo_eye(float pos[3], float* pixels)
+    {
+        if (!g_hand_eye)
+            return false;
+        memcpy(pos, kCamera->inv_view[3], 12);
+        *pixels = float(g_h) * kCamera->proj[2][1][1] * 0.5f;
+        return true;
     }
 
     void stereo_vs_constants(const float** v, unsigned first, unsigned count,
@@ -1262,6 +1338,8 @@ namespace hrvr
         // A kept picture has all of this already.
         const bool fresh = !g_eyes_hold;
         bool over = fresh && g_eyes_world && v.valid && post_process(dev, v);
+        if (fresh && g_eyes_world && v.valid)
+            over = hand_draw(dev, v) || over;
         if (g_eyes_drawn && g_screen_room && !menu_open())
             over = room_pointer(dev, v) || over;
         if (menu_frame(dev, v) && g_eyes_drawn && fresh)
@@ -1364,6 +1442,7 @@ namespace hrvr
         if (vr_active() && config().controls)
         {
             hands_install();
+            panels_install();
             pad_install();
         }
         log("stereo: RenderFrame hooked, ipd %.3f", config().ipd);

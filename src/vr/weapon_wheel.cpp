@@ -1,6 +1,7 @@
 #include "weapon_wheel.h"
 #include "camera.h"
 #include "settings_menu.h"
+#include "two_hands.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -32,7 +33,9 @@ namespace hrvr
         static DWORD since = 0, pointed = 0;
         *opened = false;
         const int off = config().left_handed ? 1 : 0;
-        const float a = in.squeeze[off], b = in.squeeze[1 - off];
+        // Not while that hand holds the barrel.
+        const float a = two_hands_grip() ? 0.0f : in.squeeze[off],
+                    b = in.squeeze[1 - off];
         const float* const s = in.stick[1 - vr_move_hand()];
         const float tilt = sqrtf(s[0] * s[0] + s[1] * s[1]);
         const DWORD now = GetTickCount();

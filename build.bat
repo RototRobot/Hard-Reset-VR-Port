@@ -14,7 +14,7 @@ if errorlevel 1 (echo BUILD FAILED: compile & exit /b 1)
 cl /nologo /MP /c /I"%ROOT%third_party\imgui" /EHsc /MT /O2 /W0 /std:c++17 /DWIN32 /DNDEBUG /Fo"%OUT%\\" "%ROOT%third_party\imgui\*.cpp"
 if errorlevel 1 (echo BUILD FAILED: imgui & exit /b 1)
 rem Not linking d3d9.lib: this DLL is d3d9.dll.
-link /nologo /DLL /MACHINE:X86 /DEF:"%ROOT%src\proxy\d3d9.def" /OUT:"%OUT%\d3d9.dll" "%OUT%\*.obj" dxguid.lib user32.lib gdi32.lib kernel32.lib advapi32.lib "%ROOT%third_party\openxr\lib\win32\openxr_loader.lib" delayimp.lib /DELAYLOAD:openxr_loader.dll
+link /nologo /DLL /MACHINE:X86 /DEF:"%ROOT%src\proxy\d3d9.def" /OUT:"%OUT%\d3d9.dll" "%OUT%\*.obj" dxguid.lib user32.lib gdi32.lib kernel32.lib advapi32.lib setupapi.lib hid.lib "%ROOT%third_party\openxr\lib\win32\openxr_loader.lib" delayimp.lib /DELAYLOAD:openxr_loader.dll
 if errorlevel 1 (echo BUILD FAILED: link & exit /b 1)
 if not exist "%OUT%\launcher" mkdir "%OUT%\launcher"
 cl /nologo /EHsc /MT /O2 /W4 /std:c++17 /D_CRT_SECURE_NO_WARNINGS /I"%ROOT%third_party\openvr\headers" /Fo"%OUT%\launcher\\" /Fe"%OUT%\hrvr_launcher.exe" "%ROOT%src\launcher\*.cpp" /link /MACHINE:X86 /SUBSYSTEM:WINDOWS user32.lib shell32.lib kernel32.lib

@@ -2,6 +2,7 @@
 // (src/vr/stereo.cpp): speed blur at the edges, sharpening, comfort vignette.
 
 #include "redux.h"
+#include "../vr/gamepad.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -48,6 +49,8 @@ namespace hrvr
                 const Buttons in = pad_buttons();
                 const float* walk = in.stick[config().swap_sticks ? 1 : 0];
                 if ((on & 2) && in.active && walk[0] * walk[0] + walk[1] * walk[1] > 0.04f)
+                    wanted = true;
+                if ((on & 2) && gamepad_on() && gamepad_walk() > 0.25f)
                     wanted = true;
                 if ((on & 1) && config().snap_turn > 0)
                 {

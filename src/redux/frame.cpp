@@ -3,6 +3,7 @@
 // menus, films and loading it is drawn once and hung up as a flat screen.
 
 #include "redux.h"
+#include "../vr/gamepad.h"
 #include "../vr/placing.h"
 
 #include "../common/config.h"
@@ -21,30 +22,30 @@ namespace hrvr
 {
     namespace
     {
-        const uintptr_t kRenderCall = 0x14013E631, kRender = 0x140147A70;
-        const uintptr_t kSafeRegionCall = 0x14013C309, kSafeRegion = 0x14013C4C0;
-        const uintptr_t kAdjustImport = 0x140850570;    // AdjustWindowRect
-        const uintptr_t kPresentInterval = 0x140348B6D;
+        const uintptr_t kRenderCall = game(0x14013E631), kRender = game(0x140147A70);
+        const uintptr_t kSafeRegionCall = game(0x14013C309), kSafeRegion = game(0x14013C4C0);
+        const uintptr_t kAdjustImport = game(0x140850570);    // AdjustWindowRect
+        const uintptr_t kPresentInterval = game(0x140348B6D);
         // The window's place and size, on their way to the player's settings.
-        const uintptr_t kRemember[] = { 0x1407E8A31, 0x1407E8A45, 0x1407E8B29, 0x1407E8B39 };
-        const uintptr_t kSetNumber = 0x1400C8DD0;       // CVar::Set
-        const uintptr_t kSyncCall = 0x140348B59, kSync = 0x14034A730;
-        const uintptr_t kDecodeCalls[] = { 0x1401455EB, 0x14014AAE1, 0x14014ADA7 };
-        const uintptr_t kDecode = 0x140145E90;          // UpdateGlobalCBPosDecoding
+        const uintptr_t kRemember[] = { game(0x1407E8A31), game(0x1407E8A45), game(0x1407E8B29), game(0x1407E8B39) };
+        const uintptr_t kSetNumber = game(0x1400C8DD0);       // CVar::Set
+        const uintptr_t kSyncCall = game(0x140348B59), kSync = game(0x14034A730);
+        const uintptr_t kDecodeCalls[] = { game(0x1401455EB), game(0x14014AAE1), game(0x14014ADA7) };
+        const uintptr_t kDecode = game(0x140145E90);          // UpdateGlobalCBPosDecoding
         const size_t kRayStart = 0x1282618;
         // One piece of the picture, just before it is drawn.
-        const uintptr_t kSetCut = 0x140348F00;      // CGFXDriverW32::SetScissorRect
-        const uintptr_t kPieceCall = 0x14014AC4E, kPiece = 0x14014A660;
-        const uintptr_t kCameraBlock = 0x140145730;     // UpdateGlobalCBCamera
-        const uintptr_t kSetBlock = 0x1403493B0;        // SetConstantBuffer
+        const uintptr_t kSetCut = game(0x140348F00);      // CGFXDriverW32::SetScissorRect
+        const uintptr_t kPieceCall = game(0x14014AC4E), kPiece = game(0x14014A660);
+        const uintptr_t kCameraBlock = game(0x140145730);     // UpdateGlobalCBCamera
+        const uintptr_t kSetBlock = game(0x1403493B0);        // SetConstantBuffer
         const size_t kBlock = 0x1282500, kBlockSize = 0x260;
-        const uintptr_t kDriver = 0x140C88C90;          // GGFXDriver
+        const uintptr_t kDriver = game(0x140C88C90);          // GGFXDriver
         // CRender
         const size_t kViewport = 0, kScreenMode = 0x30, kReadIndex = 0x1280AC4,
                      kFrameState = 0x1280AE0;
         // Lamps and lens flares are worked out once a frame, seen from the
         // camera; both start afresh each time they are called.
-        const uintptr_t kLights = 0x140336E60, kFlares = 0x14033E640;
+        const uintptr_t kLights = game(0x140336E60), kFlares = game(0x14033E640);
         const size_t kLamps = 0x127F2E0, kLamp = 0x180, kLampShadow = 0xF0,
                      kLampPicture = 0x130, kLampSize = 0x178, kLampHasShadow = 0x6C,
                      kSheet = 0x127EA78;
@@ -52,8 +53,8 @@ namespace hrvr
                      kBlur = 0x838;     // on; strength, opacity
         // Settings that are a picture's, not an eye's: grain that differs
         // between the eyes, blur by distance, colour fringes.
-        int* const kOff[] = { (int*)(0x140D52780 + 0x70), (int*)(0x140D52420 + 0x70),
-                              (int*)(0x140D52AE0 + 0x70) };
+        int* const kOff[] = { (int*)(game(0x140D52780) + 0x70), (int*)(game(0x140D52420) + 0x70),
+                              (int*)(game(0x140D52AE0) + 0x70) };
 
         // CFrameState: six of these, then the sun's shadow matrices.
         struct RenderView
@@ -186,6 +187,37 @@ namespace hrvr
 
         float menu_depth(const Shot& s) { return s.menu_depth > 0.2f ? s.menu_depth : 2.0f; }
 
+        // Turned from `eye` to `point`, as upright as `level` is.
+        void facing(const float* eye, const float* point, const Mat level, Mat out)
+        {
+            float back[3], right[3], n = 0, m = 0;
+            for (int j = 0; j < 3; ++j)
+            {
+                back[j] = eye[j] - point[j];
+                n += back[j] * back[j];
+            }
+            for (int j = 0; j < 3; ++j)
+                back[j] /= fmaxf(sqrtf(n), 1e-4f);
+            for (int j = 0; j < 3; ++j)
+            {
+                const int a = (j + 1) % 3, b = (j + 2) % 3;
+                right[j] = level[1][a] * back[b] - level[1][b] * back[a];
+                m += right[j] * right[j];
+            }
+            memcpy(out, level, sizeof(Mat));
+            if (m < 1e-4f)
+                return;
+            for (int j = 0; j < 3; ++j)
+                right[j] /= sqrtf(m);
+            for (int j = 0; j < 3; ++j)
+            {
+                const int a = (j + 1) % 3, b = (j + 2) % 3;
+                out[0][j] = right[j];
+                out[1][j] = back[a] * right[b] - back[b] * right[a];
+                out[2][j] = back[j];
+            }
+        }
+
         // This eye's view of the frame that was gathered with `kept`.
         void set_eye(FrameViews& f, const FrameViews& kept, const ReduxView& v, int e,
                      const Shot& s)
@@ -207,6 +239,7 @@ namespace hrvr
             g_hands = s.hands;
             RenderView& o = f.view[CameraOrtho];
             const RenderView& ko = kept.view[CameraOrtho];
+            const float hud = config().hud_distance * s.scale;
             if (s.menu)
             {
                 // Its text lies on a screen in the scene.
@@ -215,7 +248,7 @@ namespace hrvr
             }
             if (!s.hands)
             {
-                set_panel(Panel, ko, o, s.aim, config().hud_distance, f.view[Camera]);
+                set_panel(Panel, ko, o, s.aim, hud, f.view[Camera]);
                 return;
             }
             // Before the head, upright; only the crosshair is the weapon's. It
@@ -223,15 +256,17 @@ namespace hrvr
             Mat head, upright;
             mul(v.head, s.base, head);
             camera_level(head, upright);
-            set_panel(Panel, ko, o, upright, config().hud_distance, f.view[Camera]);
+            set_panel(Panel, ko, o, upright, hud, f.view[Camera]);
             float d = 0;
             for (int j = 0; j < 3; ++j)
                 d += (s.point[j] - head[3][j]) * (s.point[j] - head[3][j]);
             d = fmaxf(sqrtf(d), 0.1f);
             Mat at;
             memcpy(at, s.aim, sizeof(at));
+            if (s.third)
+                facing(head[3], s.point, upright, at);
             for (int j = 0; j < 3; ++j)
-                at[3][j] = s.point[j] + s.aim[2][j] * d;
+                at[3][j] = s.point[j] + at[2][j] * d;
             g_cross = ko;
             set_panel(Aim, ko, g_cross, at, d, f.view[Camera]);
             // A panel as far away as what the sign is on, moved so that the
@@ -674,6 +709,22 @@ namespace hrvr
                 beam = 0;
             ID3D11Texture2D* const eyes[2] = { g_eye[0].picture, g_eye[1].picture };
             ID3D11RenderTargetView* const targets[2] = { g_eye[0].target, g_eye[1].target };
+            if (!beam && s.third && s.hands && !gamepad_on() && settings_ready(dev))
+            {
+                // Nobody sees the hand itself: a beam to what it points at.
+                const int gun = config().left_handed ? 0 : 1;
+                if (v.hand_valid[gun])
+                {
+                    memcpy(from, v.hand[gun][3], sizeof(from));
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        to[i] = 0;
+                        for (int j = 0; j < 3; ++j)
+                            to[i] += (s.point[j] - s.base[3][j]) * s.base[i][j] / s.scale;
+                    }
+                    beam = 1;
+                }
+            }
             const bool post = world && post_draw(dev, g_draw, v, eyes, targets, blur);
             const bool hand = world && settings_hand(dev, v);
             const bool menu = settings_frame(dev, g_draw, v);
@@ -788,6 +839,8 @@ namespace hrvr
             {
                 FrameViews& f = *(FrameViews*)((char*)self + kFrameState);
                 static FrameViews kept;
+                ReduxView seen = v;
+                view_scale(seen, s.scale);
                 kept = f;
                 static ULONGLONG said = 0;
                 if (!said || GetTickCount64() - said > 60000)
@@ -830,7 +883,7 @@ namespace hrvr
                 for (int e = 0; e < 2; ++e)
                 {
                     f = kept;
-                    set_eye(f, kept, v, e, s);
+                    set_eye(f, kept, seen, e, s);
                     set_whole(kept.view[CameraOrtho], v, e, f.view[Camera].camera_to_screen[2]);
                     set_shadows((const char*)self, lamps, count, f);
                     ((void (*)(void*))kLights)(self);

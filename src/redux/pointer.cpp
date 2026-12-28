@@ -3,6 +3,7 @@
 // takes the choice over until the hand moves on.
 
 #include "redux.h"
+#include "../vr/gamepad.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -14,18 +15,18 @@ namespace hrvr
 {
     namespace
     {
-        void** const kCursorImport = (void**)0x140850598;       // GetCursorPos
-        const HWND* const kWindow = (const HWND*)0x140D25138;
-        const char* const kCursorLocked = (const char*)0x140D45938; // GInput.m_mouse
+        void** const kCursorImport = (void**)game(0x140850598);       // GetCursorPos
+        const HWND* const kWindow = (const HWND*)game(0x140D25138);
+        const char* const kCursorLocked = (const char*)game(0x140D45938); // GInput.m_mouse
         // Where the game takes the window's inside to be, on the desktop.
-        RECT* const kInside = (RECT*)0x140D4594C;
-        const unsigned* const kScreen = (const unsigned*)0x140D67CD8;   // width, height
-        const int* const kRawInput = (const int*)0x140D56030;   // mouse_raw_input
-        char* const kKeyFocus = (char*)0x140D67689;     // GGameMenuManager.m_showFocus
-        char* const kPadFocus = (char*)0x140D6768A;
-        const uintptr_t kSetPadFocus = 0x1400AC144;     // in CGamepadInput::Update
-        const int* const kLoading = (const int*)0x140D675E4;    // GGameMenuManager's
-        const int* const kFilm = (const int*)0x140C72320;       // GVideoPlayer
+        RECT* const kInside = (RECT*)game(0x140D4594C);
+        const unsigned* const kScreen = (const unsigned*)game(0x140D67CD8);   // width, height
+        const int* const kRawInput = (const int*)game(0x140D56030);   // mouse_raw_input
+        char* const kKeyFocus = (char*)game(0x140D67689);     // GGameMenuManager.m_showFocus
+        char* const kPadFocus = (char*)game(0x140D6768A);
+        const uintptr_t kSetPadFocus = game(0x1400AC144);     // in CGamepadInput::Update
+        const int* const kLoading = (const int*)game(0x140D675E4);    // GGameMenuManager's
+        const int* const kFilm = (const int*)game(0x140C72320);       // GVideoPlayer
 
         // One word, so that any thread may read it: bit 31 = in use, then x
         // and y in 1/32767 and 1/65535.
@@ -68,7 +69,8 @@ namespace hrvr
         bool aim(const ReduxView& v, const MenuScreen& s, float at[2])
         {
             const int hand = config().left_handed ? 0 : 1;
-            if (!config().controls || !v.hand_valid[hand])
+            // A gamepad has the menus' own way of choosing.
+            if (!config().controls || !v.hand_valid[hand] || gamepad_on())
                 return false;
             const Mat& m = v.point[hand];
             const float n[3] = { s.x[1] * s.y[2] - s.x[2] * s.y[1],
@@ -189,7 +191,9 @@ namespace hrvr
 
     bool pointer_install()
     {
-        const unsigned char was[] = { 0x88, 0x05, 0x40, 0xB5, 0xCB, 0x00 };
+        unsigned char was[6] = { 0x88, 0x05 };      // mov [kPadFocus], al
+        const int32_t rel = int32_t((uintptr_t)kPadFocus - (kSetPadFocus + 6));
+        memcpy(was + 2, &rel, 4);
         const unsigned char now[] = { 0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
         return patch_bytes(kSetPadFocus, was, now, sizeof(now)) &&
                patch_pointer((uintptr_t)kCursorImport, (void*)cursor_pos);

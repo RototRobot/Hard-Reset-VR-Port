@@ -1,4 +1,5 @@
 #include "two_hands.h"
+#include "third_person.h"
 #ifdef HRVR_D3D11
 #include "xr_runtime.h"
 #else
@@ -93,9 +94,11 @@ namespace hrvr
         bool gun_in_play()
         {
 #ifdef HRVR_D3D11
-            return camera_playing() && hands_on() && !hands_sword() && !settings_open();
+            return camera_playing() && hands_on() && !hands_sword() && !settings_open() &&
+                   third_person() == FirstPerson;
 #else
-            return camera_in_game() && !camera_loading() && !menu_open();
+            return camera_in_game() && !camera_loading() && !menu_open() &&
+                   third_person() == FirstPerson;
 #endif
         }
 

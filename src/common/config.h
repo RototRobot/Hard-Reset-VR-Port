@@ -27,6 +27,13 @@ namespace hrvr
         float world_scale = 1.0f;       // game units per real metre
         float player_height = 0.0f;     // metres taller than the game has you
         float weapon_scale = 1.0f;      // about the hand that holds it
+        // 0 = first person, 1 = over the shoulder, 2 = a board on a table.
+        int view = 0;
+        float shoulder_distance = 1.6f, shoulder_height = 0.15f, shoulder_side = 0.45f;
+        float board_size = 15.0f;       // how tall the character is there, cm
+        float board_distance = 0.5f, board_height = 0.35f;  // metres from you
+        float aim_help = 0.5f;          // third person: how far off still hits, 0..1
+        bool view_collision = true;     // the seat stays out of walls
         bool level_horizon = true;      // the game's pitch moves only the gun
         float cull_margin = 1.15f;      // visibility test wider than the lenses
         // Panel the 2D HUD is drawn on, along the game's aim.
@@ -43,9 +50,14 @@ namespace hrvr
         // Developer: no headset, both eyes on the monitor.
         bool fake_headset = false;
         float fake_yaw = 0.0f;          // degrees
+        float fake_down = 0.0f, fake_lift = 0.0f;   // degrees, metres
         bool menu_3d = false;           // menus in 3D too
         // --- controllers ---
         bool controls = true;           // the hand holds the gun
+        bool gamepad = true;            // a gamepad that is used takes the gun over
+        bool gamepad_gyro_aim = true;   // its gyro aims, if it has one; else the head
+        float gyro_speed = 1.5f;        // degrees of the gun for one of the pad
+        bool fake_pad = false;          // developer: a gamepad out of hrvr_gamepad.txt
         bool left_handed = false;
         // Walk with the right stick and turn with the left; A, B, X and Y change
         // sides with them. Whichever hand has the gun. In the ini: swap_sides.
@@ -67,8 +79,15 @@ namespace hrvr
         // and how fast its tip must go to cut (metres a second).
         float sword_pitch = 50.0f, swing_speed = 7.0f;
         bool katana_always = false;     // before the game hands it over
-        // Redux: the player's own body: 0 = none, 1 = hands, 2 = all of it.
+        // The player's own body: 0 = none, 1 = hands, 2 = all of it (Redux) or
+        // the arms (Extended, where 3 is all of it).
+#ifdef HRVR_D3D11
         int body = 0;
+#else
+        int body = 2;
+#endif
+        float hand_lean = 45.0f;        // the free hand on its controller, degrees
+        bool body_free = false;         // the mod's model although Redux's is there
         // The off hand takes the barrel too: 1 = while its grip is held,
         // 2 = one press takes it, the next lets go.
         int two_handed = 1;

@@ -72,6 +72,16 @@ namespace hrvr
         c.wrist_along = number(L"vr", L"wrist_along", c.wrist_along, -0.3f, 0.5f, path);
         c.wrist_out = number(L"vr", L"wrist_out", c.wrist_out, -0.3f, 0.3f, path);
         c.wrist_turn = number(L"vr", L"wrist_turn", c.wrist_turn, -180.0f, 180.0f, path);
+        c.view = (int)number(L"vr", L"view", 0.0f, 0.0f, 2.0f, path);
+        c.shoulder_distance = number(L"vr", L"shoulder_distance", c.shoulder_distance, 0.5f, 6.0f, path);
+        c.shoulder_height = number(L"vr", L"shoulder_height", c.shoulder_height, -1.0f, 3.0f, path);
+        c.shoulder_side = number(L"vr", L"shoulder_side", c.shoulder_side, -2.0f, 2.0f, path);
+        c.hand_lean = number(L"vr", L"hand_lean", c.hand_lean, -30.0f, 90.0f, path);
+        c.board_size = number(L"vr", L"board_size", c.board_size, 5.0f, 180.0f, path);
+        c.board_distance = number(L"vr", L"board_distance", c.board_distance, 0.1f, 3.0f, path);
+        c.board_height = number(L"vr", L"board_height", c.board_height, 0.0f, 3.0f, path);
+        c.aim_help = number(L"vr", L"aim_help", c.aim_help, 0.0f, 1.0f, path);
+        c.view_collision = GetPrivateProfileIntW(L"vr", L"view_collision", 1, path) != 0;
         c.level_horizon = GetPrivateProfileIntW(L"vr", L"level_horizon", 1, path) != 0;
         c.hud_distance = number(L"vr", L"hud_distance", c.hud_distance, 0.3f, 50.0f, path);
         c.hud_size = number(L"vr", L"hud_size", c.hud_size, 0.1f, 2.0f, path);
@@ -92,6 +102,9 @@ namespace hrvr
         };
         const wchar_t* k = L"controllers";
         c.controls = flag(k, L"enabled", c.controls);
+        c.gamepad = flag(k, L"gamepad", c.gamepad);
+        c.gamepad_gyro_aim = flag(k, L"gamepad_gyro", c.gamepad_gyro_aim);
+        c.gyro_speed = number(k, L"gyro_speed", c.gyro_speed, 0.2f, 10.0f, path);
         c.left_handed = flag(k, L"left_handed", c.left_handed);
         // Up to Beta 2 this was swap_sticks, meant from the gun hand, and the
         // buttons always followed that hand. The sticks stay where they were.
@@ -119,7 +132,13 @@ namespace hrvr
         c.gun_y = number(k, L"gun_forward", c.gun_y, -2.0f, 2.0f, path);
         c.gun_z = number(k, L"gun_up", c.gun_z, -2.0f, 2.0f, path);
         c.sword_pitch = number(k, L"sword_pitch", c.sword_pitch, -90.0f, 90.0f, path);
-        c.body = (int)number(L"vr", L"body", 0.0f, 0.0f, 2.0f, path);
+#ifdef HRVR_D3D11
+        const float kMostBody = 2;
+#else
+        const float kMostBody = 3;
+#endif
+        c.body = (int)number(L"vr", L"body", float(Config().body), 0.0f, kMostBody, path);
+        c.body_free = flag(L"vr", L"body_free", false);
         c.katana_always = flag(k, L"katana_always", c.katana_always);
         c.swing_speed = number(k, L"swing_speed", c.swing_speed, 1.0f, 30.0f, path);
         c.two_handed = (int)number(k, L"two_handed", 1.0f, 0.0f, 2.0f, path);
@@ -127,6 +146,7 @@ namespace hrvr
         k = L"developer";
         c.log_traces = flag(k, L"log_traces", false);
         c.fake_hands = flag(k, L"fake_hands", false);
+        c.fake_pad = flag(k, L"fake_pad", false);
         c.fake_hand_yaw = number(k, L"fake_hand_yaw", 0.0f, -180.0f, 180.0f, path);
         c.fake_hand_pitch = number(k, L"fake_hand_pitch", 0.0f, -89.0f, 89.0f, path);
         c.fake_repeat = (int)number(k, L"fake_repeat", 0.0f, 0.0f, 100000.0f, path);

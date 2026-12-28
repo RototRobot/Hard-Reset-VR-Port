@@ -4,6 +4,7 @@
 
 #include "redux.h"
 #include "../vr/aim_target.h"
+#include "../vr/gamepad.h"
 #include "../vr/menu_buttons.h"
 #include "../vr/two_hands.h"
 #include "../vr/vr_backend.h"
@@ -44,8 +45,8 @@ namespace hrvr
         void run_command(const char* line)
         {
             void* text[2]{};
-            ((void* (*)(void*, const char*))0x14004E534)(text, line);
-            ((void (*)(void*, void*, int))0x1400C3B40)((void*)0x140D45CC8, text, 1);
+            ((void* (*)(void*, const char*))game(0x14004E534))(text, line);
+            ((void (*)(void*, void*, int))game(0x1400C3B40))((void*)game(0x140D45CC8), text, 1);
             static unsigned n = 0;
             if (n++ < 60)
                 log("pad: %s", line);
@@ -176,7 +177,7 @@ namespace hrvr
             {
                 if (p.right_trigger > 60 || p.left_trigger > 60)
                     hands_attack();
-                else if (hands_swing())
+                else if (hands_swing() && !gamepad_on())
                     p.right_trigger = 255;
             }
             p.buttons = out;
@@ -347,6 +348,34 @@ namespace hrvr
         return b;
     }
 
+    namespace
+    {
+        // A gamepad with the gun: the game's own layout. The right stick
+        // turns the player as a controller's does, unless the weapon wheel
+        // has it, and its click is the mod's.
+        void own_pad(Pad& p, bool playing)
+        {
+            static bool wheel = false;
+            g_turn = 0;
+            if (!playing)
+                return;
+            if (hands_on())
+            {
+                if (p.buttons & LB)
+                    wheel = true;
+                else if (abs(p.rx) < 9000 && abs(p.ry) < 9000)
+                    wheel = false;
+                if (!wheel)
+                    g_turn = p.rx / 32767.0f;
+                if (!(p.buttons & LB))
+                    p.rx = p.ry = 0;
+            }
+            if (hands_sword() && (p.right_trigger > 60 || p.left_trigger > 60))
+                hands_attack();
+            p.buttons &= ~RThumb;
+        }
+    }
+
     // Controllers asleep are a pad nobody touches: a pad that is gone makes
     // the game pause.
     unsigned long pad_state(void* out, unsigned long real)
@@ -357,7 +386,13 @@ namespace hrvr
         pointer_focus(true);
         State& s = *(State*)out;
         if (real != ERROR_SUCCESS)
+        {
+            // Perhaps a PlayStation pad, which XInput does not know.
+            Gamepad direct;
             s = State{};
+            if (gamepad_direct(&direct) && (gamepad_on() || !pad_buttons().active))
+                memcpy(&s.pad, &direct, sizeof(direct));
+        }
         AcquireSRWLockShared(&g_lock);
         Pad p = g_pad;
         ReleaseSRWLockShared(&g_lock);
@@ -370,6 +405,9 @@ namespace hrvr
             wait = true;
         was_play = now_play;
         was_open = open;
+        const bool own = gamepad_on();
+        if (own)
+            p = s.pad;
         if (wait)
         {
             if (!p.buttons && p.left_trigger < 30 && p.right_trigger < 30)
@@ -379,7 +417,12 @@ namespace hrvr
         }
         if (open)
             p = Pad{};
-        if (now_play)
+        if (own)
+        {
+            own_pad(p, now_play);
+            s.pad = Pad{};
+        }
+        else if (now_play)
             play(p);
         else
             g_turn = 0;
@@ -403,6 +446,11 @@ namespace hrvr
     {
         const WORD* const v = (const WORD*)vibration;
         if (v)
-            g_rumble = v[0] > v[1] ? v[0] : v[1];
+        {
+            const float k = config().rumble;
+            const bool own = gamepad_on();
+            g_rumble = own ? 0 : v[0] > v[1] ? v[0] : v[1];
+            gamepad_rumble(own ? WORD(v[0] * k) : 0, own ? WORD(v[1] * k) : 0);
+        }
     }
 }

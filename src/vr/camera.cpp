@@ -1,5 +1,6 @@
 #include "camera.h"
 #include "hands.h"
+#include "third_person.h"
 #include "vr_session.h"
 
 #include "../common/config.h"
@@ -37,9 +38,11 @@ namespace hrvr
             bool stereo, hands, drawn;
             Mat world, base;
             float aim[3];
+            float scale;                // the game's metres for one in the room
             float menu[2];
             Mark marks[kMarks];
             int mark_count;
+            HeldGun held;
         };
         Snapshot g_snapshot[2];
 
@@ -48,6 +51,7 @@ namespace hrvr
         bool g_parked = false;          // the game's is in place, see park()
         Mat g_world, g_base;
         bool g_hands = false;
+        float g_scale = 1;
         float g_head_at[3];
         Mat g_head;                     // the head in the world
         DWORD g_thread = 0;
@@ -164,12 +168,12 @@ namespace hrvr
                 ((void(__cdecl*)())kDrawFrame)();
             const bool playing = main && camera_in_game() && !*kLoading;
             if (playing)
-                hands_before_camera();
+                hands_before_camera(cam);
             ((void(__fastcall*)(BYTE*, void*))kUpdate)(cam, nullptr);
             const bool menu = main && main_menu(cam);
             if (!playing && !menu)
                 return;
-            const VrView v = vr_view();
+            VrView v = vr_view();
             if (!v.valid)
                 return;
             Mat world, view, proj, inv_proj, m;
@@ -191,6 +195,8 @@ namespace hrvr
                 memcpy(g_base, kMenuCamera, sizeof(g_base));
             else if (!g_hands)
                 camera_base(g_world, g_base);
+            g_scale = g_hands && hands_third() ? third_scale() : 1.0f;
+            vr_view_scale(v, g_scale);
             mul(v.head, g_base, world);
             memcpy(g_head_at, world[3], sizeof(g_head_at));
             memcpy(g_head, world, sizeof(g_head));
@@ -412,6 +418,9 @@ namespace hrvr
                 memcpy(s.marks, last.marks, sizeof(s.marks));
                 s.mark_count = last.mark_count;
                 s.hands = g_hands && hands_aim(s.aim);
+                s.scale = g_scale;
+                if (s.hands)
+                    hands_held(s.held);
                 hands_next();
             }
             restore();
@@ -477,6 +486,9 @@ namespace hrvr
         memcpy(out, s.marks, sizeof(s.marks));
         return s.mark_count;
     }
+
+    float camera_scale(unsigned index) { return g_snapshot[index & 1].scale; }
+    const HeldGun& camera_held(unsigned index) { return g_snapshot[index & 1].held; }
 
     void camera_snapshot_drawn(unsigned index)
     {

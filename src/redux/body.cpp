@@ -5,6 +5,7 @@
 // picture and the shadows get their own copies of the bones.
 
 #include "redux.h"
+#include "../vr/arm_reach.h"
 #include "../vr/two_hands.h"
 
 #include "../common/config.h"
@@ -27,17 +28,14 @@ namespace hrvr
         const size_t kPose = 8, kAttachments = 0x20, kAttachment = 0x70, kAttachmentBone = 0x10,
                      kAttachmentPlace = 0x20, kModelPose = 0x18, kParents = 0x18, kBones = 0x28,
                      kReference = 0x38;
-        const uintptr_t kSync = 0x1406FE890;        // hkaPose::getSyncedPoseModelSpace
-        const uintptr_t kToMatrix = 0x1400BC590;    // HavokTransformToMatrix
-        const uintptr_t kUpload = 0x140226920;      // CEntitySkinnedMesh::UpdateConstantBuffer
-        const uintptr_t kMakeBuffer = 0x14013F9F0;  // CRender::CreateConstantBufferObject
-        void* const kRender = (void*)0x140D67CD0;
+        const uintptr_t kSync = game(0x1406FE890);        // hkaPose::getSyncedPoseModelSpace
+        const uintptr_t kToMatrix = game(0x1400BC590);    // HavokTransformToMatrix
+        const uintptr_t kUpload = game(0x140226920);      // CEntitySkinnedMesh::UpdateConstantBuffer
+        const uintptr_t kMakeBuffer = game(0x14013F9F0);  // CRender::CreateConstantBufferObject
+        void* const kRender = (void*)game(0x140D67CD0);
 
         const int kMost = 128;
-        const float kPalm[2] = { 0.085f, 0.02f };   // its middle, along the hand and out
         enum Part : unsigned char { Other, Upright, Arm, Fingers, Thumb, Index, Cuff };
-        enum { Shoulder, UpperArm, ForeArm, Hand, Slot, ArmRoll, ElbowRoll, Roll1, Roll2,
-               HandRoll, ShoulderRoll, kJoints };
 
         const char* g_known = nullptr;  // the skeleton these are of
         int g_bones = 0;
@@ -57,49 +55,6 @@ namespace hrvr
         const char* g_entity = nullptr;
         bool g_ready = false, g_turning = false;
         float g_facing = 0, g_last_heading = 0, g_last_at[2];
-
-        float dot(const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-        void cross(const float* a, const float* b, float* out)
-        {
-            const float r[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-                                 a[0] * b[1] - a[1] * b[0] };
-            memcpy(out, r, sizeof(r));
-        }
-        float unit(float* v)
-        {
-            const float n = sqrtf(dot(v, v));
-            for (int j = 0; j < 3; ++j)
-                v[j] /= fmaxf(n, 1e-6f);
-            return n;
-        }
-
-        // Right angles again after a mix of two turns.
-        void straighten(Mat m)
-        {
-            unit(m[0]);
-            const float d = dot(m[1], m[0]);
-            for (int j = 0; j < 3; ++j)
-                m[1][j] -= d * m[0][j];
-            unit(m[1]);
-            cross(m[0], m[1], m[2]);
-        }
-
-        void blend(const Mat a, const Mat b, float t, Mat out)
-        {
-            for (int i = 0; i < 4; ++i)
-                for (int j = 0; j < 4; ++j)
-                    out[i][j] = a[i][j] + (b[i][j] - a[i][j]) * t;
-            straighten(out);
-        }
-
-        // What `m` is from `parent`, moved along to where that is now.
-        void carry(const Mat m, const Mat parent, const Mat now, Mat out)
-        {
-            Mat inv, rel;
-            rigid_inverse(parent, inv);
-            mul(m, inv, rel);
-            mul(rel, now, out);
-        }
 
         const char* bone_name(const char* skeleton, int i)
         {
@@ -127,15 +82,12 @@ namespace hrvr
                 g_bones = 0;
                 return false;
             }
-            static const char* const kNames[kJoints] = {
-                "Shoulder", "Arm", "ForeArm", "Hand", "HandSlot", "ArmAuxRoll", "ElbowRoll",
-                "ForeArmAuxRoll1", "ForeArmAuxRoll2", "HandRoll", "ShoulderRoll" };
             bool ok = true;
             char name[64];
             for (int s = 0; s < 2; ++s)
                 for (int j = 0; j < kJoints; ++j)
                 {
-                    sprintf_s(name, "%s%s", s ? "Right" : "Left", kNames[j]);
+                    sprintf_s(name, "%s%s", s ? "Right" : "Left", kJointNames[j]);
                     g_joint[s][j] = find(skeleton, name);
                     ok = ok && g_joint[s][j] >= 0;
                 }
@@ -209,115 +161,6 @@ namespace hrvr
             }
         }
 
-        // From the shoulder to a hand that is where it is.
-        void reach(int s, const float* outwards, const float* ahead)
-        {
-            const int* const b = g_joint[s];
-            const Mat& hand = g_to[b[Hand]];
-            const float* const from = g_to[b[UpperArm]][3];
-            float u0[3], f0[3], n0[3], to[3], pole[3];
-            for (int j = 0; j < 3; ++j)
-            {
-                u0[j] = g_from[b[ForeArm]][3][j] - g_from[b[UpperArm]][3][j];
-                f0[j] = g_from[b[Hand]][3][j] - g_from[b[ForeArm]][3][j];
-                to[j] = hand[3][j] - from[j];
-                // Elbows hang down, a little out and back.
-                pole[j] = outwards[j] * 0.5f - ahead[j] * 0.35f - (j == 2 ? 1.0f : 0.0f);
-            }
-            float upper = unit(u0), fore = unit(f0);
-            cross(u0, f0, n0);
-            unit(n0);
-            const float far_off = unit(to);
-            // An arm that is too short is made longer.
-            const float longer = fmaxf(1.0f, far_off / ((upper + fore) * 0.998f));
-            upper *= longer;
-            fore *= longer;
-            const float d = fmaxf(far_off, fabsf(upper - fore) + 0.01f);
-            const float along = (upper * upper - fore * fore + d * d) / (2 * d);
-            const float aside = sqrtf(fmaxf(upper * upper - along * along, 0));
-            const float k = dot(pole, to);
-            for (int j = 0; j < 3; ++j)
-                pole[j] -= k * to[j];
-            unit(pole);
-            float elbow[3], u1[3], f1[3], n1[3];
-            for (int j = 0; j < 3; ++j)
-            {
-                elbow[j] = from[j] + to[j] * along + pole[j] * aside;
-                u1[j] = elbow[j] - from[j];
-                f1[j] = hand[3][j] - elbow[j];
-            }
-            unit(u1);
-            unit(f1);
-            cross(to, pole, n1);        // the side the elbow bends to
-            for (int j = 0; j < 3; ++j)
-                n1[j] = -n1[j];
-            unit(n1);
-            const auto turn = [](const Mat bone, const float* d0, const float* m0, const float* d1,
-                                 const float* m1, const float* at, Mat out)
-            {
-                Mat a{}, c{}, r;
-                memcpy(a[0], d0, 12);
-                memcpy(a[1], m0, 12);
-                memcpy(c[0], d1, 12);
-                memcpy(c[1], m1, 12);
-                a[3][3] = c[3][3] = 1;
-                straighten(a);
-                straighten(c);
-                Mat inv;
-                rigid_inverse(a, inv);
-                mul(bone, inv, r);
-                mul(r, c, out);
-                memcpy(out[3], at, 12);
-            };
-            float shoulder[3];
-            memcpy(shoulder, from, 12);
-            turn(g_from[b[UpperArm]], u0, n0, u1, n1, shoulder, g_to[b[UpperArm]]);
-            turn(g_from[b[ForeArm]], f0, n0, f1, n1, elbow, g_to[b[ForeArm]]);
-
-            // The wrist's turn about the arm spreads over it.
-            Mat inv, was, now, q;
-            rigid_inverse(g_from[b[ForeArm]], inv);
-            mul(g_from[b[Hand]], inv, was);
-            rigid_inverse(g_to[b[ForeArm]], inv);
-            mul(hand, inv, now);
-            rigid_inverse(was, inv);
-            mul(inv, now, q);
-            const float twist = atan2f(q[1][2] - q[2][1], q[1][1] + q[2][2]);
-            const struct { int joint; float part; } rolls[] = {
-                { ElbowRoll, 0 }, { Roll1, 0.33f }, { Roll2, 0.67f }, { HandRoll, 0.95f } };
-            for (const auto& r : rolls)
-            {
-                const float c = cosf(twist * r.part), n = sinf(twist * r.part);
-                const Mat x = { { 1, 0, 0, 0 }, { 0, c, n, 0 }, { 0, -n, c, 0 }, { 0, 0, 0, 1 } };
-                rigid_inverse(g_from[b[ForeArm]], inv);
-                mul(g_from[b[r.joint]], inv, q);
-                mul(q, x, q);
-                for (int j = 0; j < 3; ++j)
-                    q[3][j] *= longer;
-                mul(q, g_to[b[ForeArm]], g_to[b[r.joint]]);
-            }
-            carry(g_from[b[ArmRoll]], g_from[b[UpperArm]], g_to[b[UpperArm]], g_to[b[ArmRoll]]);
-            carry(g_from[b[ShoulderRoll]], g_from[b[UpperArm]], g_to[b[UpperArm]], now);
-            carry(g_from[b[ShoulderRoll]], g_from[b[Shoulder]], g_to[b[Shoulder]], was);
-            blend(was, now, 0.5f, g_to[b[ShoulderRoll]]);
-        }
-
-        // A hand that holds nothing: open, more closed the more is pressed.
-        void empty_hand(int s, const Mat palm)
-        {
-            Mat& hand = g_to[g_joint[s][Hand]];
-            const float side = s ? -1.0f : 1.0f, scale = config().world_scale;
-            for (int j = 0; j < 3; ++j)
-            {
-                hand[0][j] = -palm[1][j];           // along the fingers
-                hand[1][j] = side * palm[0][j];     // out of the palm
-                hand[2][j] = side * palm[2][j];
-                hand[3][j] = palm[3][j] - (kPalm[0] * hand[0][j] + kPalm[1] * hand[1][j]) * scale;
-            }
-            hand[0][3] = hand[1][3] = hand[2][3] = 0;
-            hand[3][3] = 1;
-        }
-
         // Where the picture's bones go for the skin, as the shader has them.
         void to_skin(const char* entity, int i, float* out)
         {
@@ -362,6 +205,34 @@ namespace hrvr
                     g_visible[g_visible_count++] = v[i];
             }
         }
+    }
+
+    void body_grip(const char* entity, const Mat node, Mat weapon)
+    {
+        const char* const animated = *(const char* const*)(entity + kSkeleton);
+        char* const pose = animated ? *(char* const*)(animated + kPose) : nullptr;
+        const char* const skeleton = pose ? *(const char* const*)pose : nullptr;
+        if (!skeleton || !learn(skeleton, animated))
+            return;
+        ((void* (*)(void*))kSync)(pose);
+        const int bone = g_joint[1][Hand];
+        Mat hand, place, rest, inv;
+        ((void (*)(void*, const void*))kToMatrix)(hand,
+            *(const char* const*)(pose + kModelPose) + bone * 48);
+        mul(hand, node, hand);
+        memcpy(place, g_weapon_place, sizeof(place));
+        straighten(place);
+        mul(place, g_ref[g_weapon_bone], rest);
+        rigid_inverse(rest, inv);       // the hand from the weapon, at rest
+        float palm[3], at[3];
+        for (int j = 0; j < 3; ++j)
+        {
+            palm[j] = hand[3][j] + kPalm[0] * hand[0][j] + kPalm[1] * hand[1][j];
+            at[j] = inv[3][j] + kPalm[0] * inv[0][j] + kPalm[1] * inv[1][j];
+        }
+        for (int j = 0; j < 3; ++j)
+            weapon[3][j] = palm[j] - at[0] * weapon[0][j] - at[1] * weapon[1][j] -
+                           at[2] * weapon[2][j];
     }
 
     void body_off() { g_ready = false; }
@@ -476,11 +347,11 @@ namespace hrvr
                                                        config().weapon_scale;
             }
             else if (p.palm_ok[s])
-                empty_hand(s, p.palm[s]);
+                empty_hand(s, p.palm[s], config().hand_lean, scale, g_to[hand]);
             const float sign = s ? 1.0f : -1.0f;
             const float outwards[3] = { world[0][0] * sign, world[0][1] * sign, 0 };
             if (held[s] || p.palm_ok[s])
-                reach(s, outwards, world[1]);
+                arm_reach(g_joint[s], g_from, g_to, outwards, world[1]);
         }
         const Buttons in = pad_buttons();
         for (int i = 0; i < g_bones; ++i)

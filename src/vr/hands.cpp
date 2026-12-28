@@ -1,7 +1,9 @@
 #include "hands.h"
+#include "gamepad.h"
 #include "placing.h"
 #include "room_walk.h"
 #include "camera.h"
+#include "third_person.h"
 #include "vr_session.h"
 
 #include "../common/config.h"
@@ -19,6 +21,8 @@ namespace hrvr
         const uintptr_t kMove = 0x007A01F0;
         const size_t kPitch = 0x80, kYaw = 0x84, kTurn = 0xE0F8, kStep = 0xE104;
         const float* const kFrameTime = (const float*)0x00BAF918;
+        // Ahead of the grip, on the barrel; from the game's eye.
+        const float kBarrel[3] = { 0.23f, kBarrelStart, -0.14f };
 
         // Every change of a node's local transform ends in this function,
         // thiscall(table, node), which marks it and its children for update.
@@ -78,6 +82,7 @@ namespace hrvr
         bool g_palm_ok[2] = {};
         Mat g_held;                     // the hand as the gun's model has it
         bool g_apart = false;           // which is not g_hand
+        Mat g_shown;                    // the gun's model's, the same unless apart
         Mat g_gun;                      // the head node in the world, as placed
         float g_grip[3] = {};           // where the hand holds the gun
         bool g_placed = false;
@@ -85,6 +90,21 @@ namespace hrvr
         float g_heading = 0.0f;         // where tracking space faces, radians
         float g_yaw_written = 0.0f;
         bool g_have_heading = false;
+
+        // Seen from outside: the gun is where the game has it, before the
+        // character's eyes, and those are turned to aim at g_target.
+        bool g_third = false;
+        Mat g_seat;                     // the room's place then
+        float g_eyes[3], g_target[3];
+        float g_stand = 0;              // the eyes' height when not ducking
+        float g_velocity[2] = {};       // the body's, metres a second
+        bool g_in_air = false;
+        float g_feet[3];
+        // The game takes its camera off a player who dies.
+        bool g_dying = false, g_dead = false;
+        DWORD g_dying_at = 0;
+
+        float gun_scale() { return g_third ? 1.0f : config().weapon_scale; }
 
         float wrap(float a)
         {
@@ -199,17 +219,69 @@ namespace hrvr
                     gun[3][j] -= hold[i] * gun[i][j];
         }
 
+        // The character's gun, from its eyes to the target. Its barrel is
+        // beside them: what is near is aimed at from there.
+        void at_eyes(Mat gun)
+        {
+            const float mirror = config().left_handed ? -2 * kBarrel[0] : 0.0f;
+            float d[3];
+            for (int j = 0; j < 3; ++j)
+                d[j] = g_target[j] - g_eyes[j];
+            for (int turn = 0; turn < 3; ++turn)
+            {
+                const float n = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                const float flat = sqrtf(d[0] * d[0] + d[1] * d[1]);
+                Mat m = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+                if (n > 0.01f && flat > 0.02f * n)
+                {
+                    const float x = d[0] / flat, y = d[1] / flat, c = flat / n, s = d[2] / n;
+                    const Mat r = { { y, -x, 0, 0 }, { x * c, y * c, s, 0 },
+                                    { -x * s, -y * s, c, 0 }, { 0, 0, 0, 1 } };
+                    memcpy(m, r, sizeof(m));
+                }
+                else if (turn)
+                    return;
+                float start[3];
+                for (int j = 0; j < 3; ++j)
+                {
+                    m[3][j] = g_eyes[j] + mirror * m[0][j];
+                    start[j] = m[3][j] + kBarrel[0] * m[0][j] + kBarrel[2] * m[2][j];
+                    d[j] = g_target[j] - start[j];
+                }
+                memcpy(gun, m, sizeof(m));
+                if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 1.5f * 1.5f)
+                    return;
+            }
+        }
+
         // Puts the head node at the hand and the gauge back by the head.
         void place()
         {
             g_head.read();
             Mat base, body, gun, inv;
-            make_base(base);
-            at_hand(g_hand, base, gun);
+            if (g_third)
+            {
+                memcpy(base, g_seat, sizeof(base));
+                at_eyes(gun);
+                memcpy(g_shown, gun, sizeof(gun));
+                const float hold[3] = { config().gun_x, config().gun_y, config().gun_z };
+                for (int j = 0; j < 3; ++j)
+                {
+                    g_grip[j] = gun[3][j];
+                    for (int i = 0; i < 3; ++i)
+                        g_grip[j] += hold[i] * gun[i][j];
+                }
+            }
+            else
+            {
+                make_base(base);
+                at_hand(g_hand, base, gun);
+                at_hand(g_held, base, g_shown);
+                for (int j = 0; j < 3; ++j)
+                    g_grip[j] = base[3][j] + g_held[3][0] * base[0][j] +
+                                g_held[3][1] * base[1][j] + g_held[3][2] * base[2][j];
+            }
             memcpy(g_gun, gun, sizeof(gun));
-            for (int j = 0; j < 3; ++j)
-                g_grip[j] = base[3][j] + g_held[3][0] * base[0][j] +
-                            g_held[3][1] * base[1][j] + g_held[3][2] * base[2][j];
             g_placed = true;
             const BYTE* b = node(g_body);
             local((const float*)(b + kLocalPos), (const float*)(b + kLocalQuat), body);
@@ -242,7 +314,7 @@ namespace hrvr
             g_gauge.read();
             Mat want;
             from_quat(g_gauge.quat, m);
-            if (config().dial_place && dial_on_wrist(g_palm, g_palm_ok, g_look, g_gauge.pos,
+            if (config().dial_place && !g_third && dial_on_wrist(g_palm, g_palm_ok, g_look, g_gauge.pos,
                                                      m, base, want))
             {
                 rigid_inverse(gun, inv);
@@ -276,6 +348,15 @@ namespace hrvr
             m[3][0] += config().dial_right;
             m[3][1] += config().dial_ahead;
             m[3][2] += config().dial_up;
+            if (g_third)
+            {
+                // Beside the character, not on its back.
+                const bool right = config().shoulder_side > 0 != config().left_handed;
+                const float side = third_person() == Shoulder && right ? 1.0f : -1.0f;
+                m[3][0] = side * (fabsf(m[3][0]) + 0.1f);
+                for (int j = 0; j < 3; ++j)
+                    m[3][j] *= third_scale();
+            }
             mul(m, upright, want);
             rigid_inverse(gun, inv);
             mul(want, inv, m);
@@ -353,7 +434,8 @@ namespace hrvr
             if (!(marks >> (i & 31) & 1))
                 return;
             const bool gun = i == g_scaled;
-            const float s = gun ? config().weapon_scale
+            const float s = gun ? gun_scale()
+                : g_third ? config().dial_size * third_scale()
                 : config().dial_place ? config().wrist_size : config().dial_size;
             float* const to = (float*)node(i);
             float* const back = to + 16;
@@ -394,18 +476,55 @@ namespace hrvr
             ((void(__fastcall*)(void*, void*, int))kTouched)(*kNodes, nullptr, i);
         }
 
+        // The engine works out where all the marked nodes are just before the
+        // camera comes, and draws from that. What is moved later would be
+        // drawn where it was a frame ago: this does the same once more.
+        // Table: +1C marks, +2C what hangs on each node, +44 and +48 the list
+        // of those that have moved, which the engine may be going through now.
+        void work_out_now(const BYTE* camera)
+        {
+            BYTE* const table = *kNodes;
+            const DWORD* const marks = *(const DWORD**)(table + 0x1C);
+            DWORD& moved = *(DWORD*)(table + 0x48);
+            const DWORD before = moved;
+            for (int i = 0, count = node_count(); i < count; ++i)
+            {
+                if (!(i & 31) && !marks[i >> 5])
+                {
+                    i += 31;
+                    continue;
+                }
+                if (marks[i >> 5] >> (i & 31) & 1)
+                    ((void(__fastcall*)(BYTE*, void*, int))kWorked)(table, nullptr, i);
+            }
+            for (DWORD k = before; k < moved; ++k)
+            {
+                BYTE* const thing = (*(BYTE***)(table + 0x2C))[(*(int**)(table + 0x44))[k]];
+                if (thing && thing != camera)
+                    ((void(__fastcall*)(BYTE*, void*))(*(void***)thing)[0x64 / 4])(thing, nullptr);
+            }
+            moved = before;
+        }
+
         void take_pose()
         {
             if (g_have_pose)
                 return;
             const VrView v = vr_view();
             const int hand = config().left_handed ? 0 : 1;
-            if (!v.valid || !v.hand_valid[hand])
+            // From outside the head can point as well.
+            if (!v.valid || (!v.hand_valid[hand] && !g_third))
                 return;
-            memcpy(g_held, v.hand[hand], sizeof(Mat));
+            memcpy(g_held, v.hand_valid[hand] ? v.hand[hand] : v.head, sizeof(Mat));
             shot_pose(g_held, g_hand);
-            g_apart = config().crosshair_free;
+            g_apart = shots_apart() && !g_third;
             memcpy(g_look, v.head, sizeof(Mat));
+            if (g_third)
+                for (int j = 0; j < 3; ++j)
+                {
+                    g_held[3][j] *= third_scale();
+                    g_look[3][j] *= third_scale();
+                }
             memcpy(g_palm, v.palm, sizeof(g_palm));
             memcpy(g_palm_ok, v.hand_valid, sizeof(g_palm_ok));
             g_have_pose = true;
@@ -459,7 +578,7 @@ namespace hrvr
             // hand aims.
             turn_by_stick();
             g_heading = wrap(g_heading);
-            if (config().room_walk)
+            if (config().room_walk && !g_third)
                 room_frame(g_look, g_heading, vr_recentres());
             else if (room_stop())
                 vr_step_in();
@@ -468,9 +587,27 @@ namespace hrvr
             make_base(base);
             mul(g_hand, base, gun);
             const float fx = -gun[2][0], fy = -gun[2][1], fz = -gun[2][2];
-            if (fx * fx + fy * fy > 0.0004f)
-                yaw = atan2f(-fx, fy);
-            pitch = asinf(fmaxf(-1.0f, fminf(1.0f, fz)));
+            if (g_third)
+            {
+                // As the gun points, which is where the shots go.
+                const float x = g_target[0] - g_eyes[0], y = g_target[1] - g_eyes[1];
+                const float n = sqrtf(x * x + y * y);
+                const float* const way = g_gun[1];
+                // The nearer to its feet, the less it turns: what is right
+                // below is in no direction.
+                const float near_ = fmaxf(0.0f, fminf(1.0f, (n - 0.25f) / 0.75f));
+                if (near_ > 0 && g_placed && way[0] * way[0] + way[1] * way[1] > 0.0004f)
+                    yaw = wrap(yaw + wrap(atan2f(-way[0], way[1]) - yaw) *
+                                     (1 - expf(-*kFrameTime * near_ / 0.04f)));
+                if (g_placed)
+                    pitch = asinf(fmaxf(-0.99f, fminf(0.99f, way[2])));
+            }
+            else
+            {
+                if (fx * fx + fy * fy > 0.0004f)
+                    yaw = atan2f(-fx, fy);
+                pitch = asinf(fmaxf(-1.0f, fminf(1.0f, fz)));
+            }
             const float keep_turn[2] = { turn[0], turn[1] };
             const float keep_step[2] = { step[0], step[2] };
             turn[0] = turn[1] = 0.0f;
@@ -547,13 +684,46 @@ namespace hrvr
         }
     }
 
+    namespace
+    {
+        // Seen from outside: the camera is no longer the character's. For the
+        // moment the player stays where they are. If it hangs on nothing now
+        // and is where the eyes were, the character has died, and falls.
+        bool dying(const BYTE* camera, Mat base)
+        {
+            const DWORD now = GetTickCount();
+            if (!g_dying)
+            {
+                if (!g_third || !g_on || !g_placed)
+                    return false;
+                g_dying = true;
+                g_dead = false;
+                g_dying_at = now;
+            }
+            const float* const at = (const float*)node(*(const int*)(camera + 0x1C)) + 12;
+            const float x = at[0] - g_eyes[0], y = at[1] - g_eyes[1], z = at[2] - g_eyes[2];
+            const bool here = link(*(const int*)(camera + 0x1C)).parent < 0 &&
+                              x * x + y * y < 0.5f * 0.5f && z < 0.5f && z > -1.8f;
+            if (!g_dead && here && now - g_dying_at > 40)
+            {
+                g_dead = true;
+                log("hands: the character died");
+            }
+            if (now - g_dying_at > 4000 || !here)
+                g_dying = false;
+            if (g_dying)
+                memcpy(base, g_seat, sizeof(Mat));
+            return g_dying;
+        }
+    }
+
     bool hands_frame(const unsigned char* camera, Mat base)
     {
         if (!config().controls)
             return false;
         const VrView v = vr_view();
         const int hand = config().left_handed ? 0 : 1;
-        if (!v.valid || !v.hand_valid[hand])
+        if (!v.valid || (!v.hand_valid[hand] && !g_third))
         {
             let_go("controller not tracked");
             return false;
@@ -567,9 +737,11 @@ namespace hrvr
         const int head = up(shake), body = up(head);
         if (body < 0 || up(body) >= 0)
         {
+            const bool seen = dying(camera, base);
             let_go("not the player's own view");
-            return false;
+            return seen;
         }
+        g_dying = false;
         if (head != g_head.index || body != g_body)
         {
             let_go("another player");
@@ -585,6 +757,8 @@ namespace hrvr
                 g_head.quat[0], g_head.quat[1]);
             g_have_heading = false;
             g_on = true;
+            g_stand = p[2];
+            g_target[0] = g_target[1] = g_target[2] = 0;
             g_watch = head;
             // From the next step on: there is no heading yet.
             return false;
@@ -620,17 +794,14 @@ namespace hrvr
                 }
         if (!g_have_heading)
             return false;
-        make_base(base);
+        if (g_third)
+            memcpy(base, g_seat, sizeof(Mat));
+        else
+            make_base(base);
         return true;
     }
 
-    void hands_before_camera()
-    {
-        if (!g_on || g_watch < 0 || g_watch >= node_count())
-            return;
-        take_pose();
-        touch(g_watch);
-    }
+    bool hands_third() { return (g_on || g_dying) && g_third; }
 
     void hands_next() { g_have_pose = false; }
 
@@ -647,8 +818,6 @@ namespace hrvr
         const unsigned kShotKind = 0x205E;  // low half of the flags of a shot
         // The upper half is the player's own collision group.
         unsigned g_shot_flags = 0x5405205E;
-        // Ahead of the grip, on the barrel; from the game's eye.
-        const float kBarrel[3] = { 0.23f, kBarrelStart, -0.14f };
 
         void barrel(float* out)
         {
@@ -658,7 +827,7 @@ namespace hrvr
             {
                 out[j] = g_gun[3][j];
                 for (int i = 0; i < 3; ++i)
-                    out[j] += (hold[i] + (kBarrel[i] - hold[i]) * c.weapon_scale) * g_gun[i][j];
+                    out[j] += (hold[i] + (kBarrel[i] - hold[i]) * gun_scale()) * g_gun[i][j];
             }
         }
 
@@ -755,11 +924,17 @@ namespace hrvr
         {
             float normal[4];
             float fraction;
-            int key[11];
-            void* body;
-            int pad[15];
+            int key[15];        // the last four: how many keys, and nothing
+            void* body;         // at +50, the hkpCollidable
+            int pad[11];
         };
         BYTE* const* const kScene = (BYTE* const*)0x00AD6578;
+
+        // Layers: loose and led rag dolls, player, attached rag doll,
+        // character, what is attached to it, its rag doll, a dead one's.
+        const unsigned kCharacters = 1u << 1 | 1u << 2 | 1u << 8 | 1u << 9 | 1u << 10 |
+                                     1u << 13 | 1u << 14 | 1u << 18 | 1u << 30;
+        const size_t kFilterInfo = 0x1C;
 
         // Metres along the barrel to what a shot would hit.
         float reach(const float* start)
@@ -835,12 +1010,40 @@ namespace hrvr
                 character, nullptr, v, dt);
         }
 
+        // Its place is that of its feet; the middle and the size are its
+        // shape's.
+        const uintptr_t kListShape = 0x00A5159C;
+        void foe(void* character)
+        {
+            const float* const p = place_of(character);
+            float at[3] = { p[0], p[1], p[2] + 0.9f }, half[2] = { 0.4f, 0.9f };
+            const BYTE* const body = *(const BYTE* const*)((const BYTE*)character + 0x10);
+            const BYTE* const shape = body ? *(const BYTE* const*)(body + 0x10) : nullptr;
+            if (shape && *(const uintptr_t*)shape == kListShape)
+            {
+                const float* const extent = (const float*)(shape + 0x30);
+                const float* const middle = (const float*)(shape + 0x40);
+                if (extent[2] > 0.05f && extent[2] < 20)
+                {
+                    at[2] = p[2] + middle[2];
+                    half[0] = fmaxf(extent[0], extent[1]);
+                    half[1] = extent[2];
+                }
+            }
+            third_foe(character, at, half);
+        }
+
         const float* __fastcall get_speed(void* character, void*)
         {
             const float* const v =
                 ((const float*(__fastcall*)(void*, void*))kGetSpeed)(character, nullptr);
             if (character != g_character)
+            {
+                // Everybody else that walks or flies comes by here too.
+                if (g_third)
+                    foe(character);
                 return v;
+            }
             alignas(16) static float ours[4];
             room_result(place_of(character), v, ours);
             return ours;
@@ -859,6 +1062,121 @@ namespace hrvr
         }
     }
 
+    namespace
+    {
+        // For third_person.h. Goes on through what does not count: everybody
+        // if only walls do, else just the player's own character.
+        float third_cast(const float from[3], const float to[3], bool who, float* up)
+        {
+            if (up)
+                *up = 0;
+            void* const world = *kScene ? *(void**)(*kScene + 0x10) : nullptr;
+            float n = 0;
+            for (int i = 0; i < 3; ++i)
+                n += (to[i] - from[i]) * (to[i] - from[i]);
+            n = sqrtf(n);
+            if (!world || n < 0.001f)
+                return 1.0f;
+            float done = 0;
+            for (int tries = 0; tries < 12 && done < 1; ++tries)
+            {
+                RayIn in{};
+                RayOut out{};
+                for (int i = 0; i < 3; ++i)
+                {
+                    in.from[i] = from[i] + (to[i] - from[i]) * done;
+                    in.to[i] = to[i];
+                }
+                in.use_filter = 1;
+                in.filter = g_shot_flags | 0x10000;
+                out.fraction = 1.0f;
+                out.key[0] = out.key[3] = -1;
+                ((void(__fastcall*)(void*, void*, RayIn*, RayOut*))0x005CDFB0)(
+                    world, nullptr, &in, &out);
+                if (out.fraction >= 1)
+                    return 1.0f;
+                const float at = done + (1 - done) * out.fraction;
+                // hkpCollidable's filter; its lowest bits are the layer.
+                const unsigned layer = out.body
+                    ? *(const unsigned*)((const BYTE*)out.body + kFilterInfo) & 31 : 0;
+                bool through = (kCharacters >> layer & 1) != 0;
+                if (through && who)
+                {
+                    const float x = from[0] + (to[0] - from[0]) * at - g_eyes[0],
+                                y = from[1] + (to[1] - from[1]) * at - g_eyes[1],
+                                z = from[2] + (to[2] - from[2]) * at - g_eyes[2];
+                    through = x * x + y * y < 0.8f * 0.8f && z > -2.0f && z < 0.5f;
+                }
+                if (!through)
+                {
+                    if (up)
+                        *up = out.normal[2];
+                    return at;
+                }
+                done = at + 0.1f / n;
+            }
+            return 1.0f;
+        }
+
+        // How the body moves, for its animation, and where the seat is.
+        void watch_body()
+        {
+            static LARGE_INTEGER freq{}, last{};
+            LARGE_INTEGER now{};
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&now);
+            const float dt = float(double(now.QuadPart - last.QuadPart) / double(freq.QuadPart));
+            // Who has just died has no nodes any more.
+            if (dt < 0.002f || link(g_head.index).parent != g_body)
+                return;
+            last = now;
+            const float* const b = (const float*)(node(g_body) + kLocalPos);
+            static float was[3];
+            const float x = (b[0] - was[0]) / dt, y = (b[1] - was[1]) / dt;
+            const bool jump = dt > 0.25f || x * x + y * y > 30.0f * 30.0f;
+            memcpy(was, b, sizeof(was));
+            const float soon = 1 - expf(-dt / 0.07f);
+            g_velocity[0] += ((jump ? 0 : x) - g_velocity[0]) * soon;
+            g_velocity[1] += ((jump ? 0 : y) - g_velocity[1]) * soon;
+            const float over[3] = { b[0], b[1], b[2] + 0.5f }, below[3] = { b[0], b[1], b[2] - 0.35f };
+            memcpy(g_feet, b, sizeof(g_feet));
+            g_in_air = third_cast(over, below, false, nullptr) >= 1;
+
+            g_head.read();
+            const float eyes = g_head.pos[2];
+            g_stand += (fmaxf(eyes, g_stand - 0.02f * dt) - g_stand) * (1 - expf(-dt / 0.3f));
+            if (!g_third || !g_have_heading)
+                return;
+            const float at[3] = { b[0], b[1], b[2] + eyes };
+            memcpy(g_eyes, at, sizeof(g_eyes));
+            third_seat(at, g_heading, fminf(dt, 0.1f), vr_recentres(), third_cast, g_seat);
+            Mat point;
+            mul(g_held, g_seat, point);
+            third_target(point, at, third_cast, g_target);
+        }
+    }
+
+    void hands_before_camera(const unsigned char* camera)
+    {
+        const bool third = third_person() != FirstPerson;
+        if (third != g_third)
+        {
+            let_go(third ? "to be seen from outside" : "back behind its eyes");
+            g_third = third;
+            g_have_pose = false;
+        }
+        if (!g_on || g_watch < 0 || g_watch >= node_count())
+            return;
+        take_pose();
+        if (!g_have_pose)
+            return;
+        watch_body();
+        touch(g_watch);
+        // Only in third person does the seat change after the body has moved.
+        if (g_third)
+            work_out_now(camera);
+    }
+
     void barrel_point(const Mat hand, float ahead, float above, float out[3])
     {
         const Config& c = config();
@@ -873,7 +1191,7 @@ namespace hrvr
     {
         const Config& c = config();
         memcpy(out, hand, sizeof(Mat));
-        if (!c.crosshair_free)
+        if (!shots_apart())
             return;
         float was[3], is[3];
         barrel_point(hand, kBarrelStart, 0, was);
@@ -885,14 +1203,45 @@ namespace hrvr
 
     bool hands_aim(float point[3])
     {
+        if (g_dying)
+        {
+            memcpy(point, g_target, 12);
+            return true;
+        }
         if (!g_on || !g_placed)
             return false;
+        // The crosshair is where the player points, also when the character
+        // cannot see or hit that from where it stands.
+        if (g_third)
+        {
+            memcpy(point, g_target, 12);
+            return true;
+        }
         float start[3];
         barrel(start);
         g_aim = fmaxf(reach(start), 0.3f);
         for (int i = 0; i < 3; ++i)
             point[i] = start[i] + g_gun[1][i] * g_aim;
         return true;
+    }
+
+    void hands_held(HeldGun& out)
+    {
+        out.there = g_on && g_placed && g_model.index >= 0;
+        memcpy(out.gun, g_shown, sizeof(out.gun));
+        memcpy(out.grip, g_grip, sizeof(out.grip));
+        memcpy(out.palm, g_palm, sizeof(out.palm));
+        memcpy(out.palm_ok, g_palm_ok, sizeof(out.palm_ok));
+        out.scale = gun_scale();
+        out.third = g_third;
+        memcpy(out.feet, g_dying ? g_feet : (const float*)(node(g_body) + kLocalPos),
+               sizeof(out.feet));
+        memcpy(out.velocity, g_velocity, sizeof(out.velocity));
+        out.in_air = g_in_air;
+        out.dead = g_dying && g_dead;
+        out.facing = g_yaw_written;
+        out.nod = asinf(fmaxf(-1.0f, fminf(1.0f, g_shown[1][2])));
+        out.ducked = g_dying ? 0 : fmaxf(g_stand - g_head.pos[2], 0);
     }
 
     bool hands_install()

@@ -14,7 +14,7 @@ namespace hrvr
     namespace
     {
         SRWLOCK g_lock = SRWLOCK_INIT;
-        char g_line[64]{};
+        char g_line[256]{};
         volatile LONG g_weapons = 0;    // 1 = give all, 2 = put back
         volatile LONG g_since = 0;      // when it last was not play
         volatile LONG g_loaded = 1;     // a level was loaded since
@@ -168,8 +168,12 @@ namespace hrvr
             c.fake_off_primary = b != 0;
             c.fake_off_trigger = t;
         }
-        else if (sscanf_s(line, "look %f", &x) == 1)
+        else if (sscanf_s(line, "look %f %f %f", &x, &(y = 0), &(z = 0)) >= 1)
+        {
             config_edit().fake_yaw = x;
+            config_edit().fake_down = y;
+            config_edit().fake_lift = z;
+        }
         else if (sscanf_s(line, "head %f %f", &x, &z) == 2)
         {
             config_edit().fake_head[0] = x;
@@ -205,6 +209,12 @@ namespace hrvr
         log("command: %s", line);
         if (strncmp(line, "all_weapons ", 12) == 0)
             dev_all_weapons(line[12] == '1');
+        else if (strncmp(line, "script ", 7) == 0)
+        {
+            char text[sizeof(line) + 64];
+            sprintf_s(text, "try {\n%s\n} catch (e) { print(e); }\n", line + 7);
+            run_script(text, run);
+        }
         else
             run(line);
     }

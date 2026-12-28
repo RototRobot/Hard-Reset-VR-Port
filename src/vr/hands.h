@@ -6,6 +6,7 @@
 // holds the gun. The gun, its shots and flashes and the game's own camera all
 // follow, and the headset's view is anchored to the body instead.
 
+#include "arms.h"
 #include "vr_math.h"
 
 namespace hrvr
@@ -14,13 +15,17 @@ namespace hrvr
 
     // Game thread, before the camera reads its node: the body may have moved
     // since the hand was placed.
-    void hands_before_camera();
+    void hands_before_camera(const unsigned char* camera);
     // Game thread, once the frame's camera is known: finds the player's nodes.
     // Returns whether the hand holds the gun, and then the frame the headset
     // is placed in (level, at the player's eyes).
     bool hands_frame(const unsigned char* camera, Mat base);
     // Where the gun is pointing: the crosshair goes there.
     bool hands_aim(float point[3]);
+    // The player is seen from outside, see third_person.h.
+    bool hands_third();
+    // The gun and the hands in this frame, for the player's body.
+    void hands_held(HeldGun& out);
     // On the barrel's line for a hand that points like this: so far ahead of
     // the game's eye point, and above the barrel's middle. A shot starts at
     // kBarrelStart.

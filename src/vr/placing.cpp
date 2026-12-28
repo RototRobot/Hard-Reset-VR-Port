@@ -3,6 +3,7 @@
 #include "placing.h"
 
 #include "../common/config.h"
+#include "arm_reach.h"
 
 #include <windows.h>
 #include <cmath>
@@ -22,7 +23,9 @@ namespace hrvr
             return false;
         // The palm's x comes out of the back of the right hand and out of
         // the palm of the left; y goes up the arm; -z is the thumb's side.
-        const Mat& p = palm[hand];
+        // With an arm to be seen, up that one.
+        Mat p;
+        lean_palm(palm[hand], config().body ? config().hand_lean : 0, p);
         const float a = config().wrist_turn * 0.0174533f;
         const float side = cosf(a) * (hand ? 1.0f : -1.0f), thumb = -sinf(a);
         const float scale = config().world_scale;

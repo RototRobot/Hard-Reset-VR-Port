@@ -1,4 +1,6 @@
 #include "vr_session.h"
+#include "third_person.h"
+#include "gamepad.h"
 #include "vr_backend.h"
 #include "camera.h"
 #include "menu_buttons.h"
@@ -66,6 +68,23 @@ namespace hrvr
             log("vr: recentred");
         }
 
+        // From outside the player may not walk off from the character.
+        void leash(Mat head)
+        {
+            if (third_person() == FirstPerson)
+                return;
+            const float side = 1.5f, down = 0.8f, up = 1.0f;
+            const float n = sqrtf(head[3][0] * head[3][0] + head[3][2] * head[3][2]);
+            const float k = n > side ? side / n : 1.0f;
+            const float to[3] = { head[3][0] * k, fminf(fmaxf(head[3][1], -down), up),
+                                  head[3][2] * k };
+            for (int i = 0; i < 3; ++i)
+            {
+                g_origin_inv[3][i] += to[i] - head[3][i];
+                head[3][i] = to[i];
+            }
+        }
+
         // Position from the grip, direction from the pointing pose if any.
         void read_hands(const XrFrame& f, VrView& v)
         {
@@ -95,6 +114,20 @@ namespace hrvr
             }
         }
 
+        // With a gamepad there is one hand, wherever controllers may lie.
+        void make_hand(VrView& v)
+        {
+            const int gun = config().left_handed ? 0 : 1;
+            v.hand_valid[0] = v.hand_valid[1] = false;
+            Mat& m = v.hand[gun];
+            gamepad_hand(v.head, g_recentres, m, v.point[gun]);
+            memcpy(v.palm[gun], m, sizeof(m));
+            for (int j = 0; j < 3; ++j)
+                v.palm[gun][3][j] += config().world_scale *
+                                     (0.0969f * m[2][j] - 0.0055f * m[1][j]);
+            v.hand_valid[gun] = true;
+        }
+
         void read_input(VrInput& in)
         {
             in.active = xr_input_active();
@@ -120,6 +153,11 @@ namespace hrvr
         void publish(const XrFrame& f)
         {
             const float scale = config().world_scale;
+            const int asked = gamepad_frame(vr_input_used(g_input));
+            if (asked & GamepadMenu)
+                menu_toggle();
+            if (asked & GamepadRecentre)
+                g_recentre = true;
             const TrackedPose& hmd = f.poses[kPoseHmd];
             VrView v{};
             v.valid = f.eyes_valid && hmd.bPoseIsValid;
@@ -140,7 +178,10 @@ namespace hrvr
                 }
                 g_middle = false;
                 mul(head, g_origin_inv, v.head);
+                leash(v.head);
                 read_hands(f, v);
+                if (gamepad_on())
+                    make_hand(v);
                 for (int e = 0; e < 2; ++e)
                 {
                     const XrEyeView& s = f.eyes[e];
@@ -226,10 +267,13 @@ namespace hrvr
             XrFrame f{};
             const float yaw = config().fake_yaw * 0.0174533f;
             Mat34& h = f.poses[kPoseHmd].mDeviceToAbsoluteTracking;
-            h.m[0][0] = h.m[2][2] = cosf(yaw);
-            h.m[0][2] = sinf(yaw);
-            h.m[2][0] = -h.m[0][2];
-            h.m[1][1] = 1.0f;
+            const float down = config().fake_down * -0.0174533f;
+            const float c = cosf(yaw), s = sinf(yaw), cd = cosf(down), sd = sinf(down);
+            const float turned[3][3] = { { c, s * sd, s * cd }, { 0, cd, -sd },
+                                         { -s, c * sd, c * cd } };
+            for (int i = 0; i < 3; ++i)
+                memcpy(h.m[i], turned[i], sizeof(turned[i]));
+            h.m[1][3] = config().fake_lift;
             // It walks to where it is sent.
             static float at[2];
             static DWORD last = GetTickCount();
@@ -620,12 +664,29 @@ namespace hrvr
 
     float vr_turn_stick()
     {
+        if (gamepad_on())
+            return menu_open() ? 0.0f : gamepad_turn();
         const VrInput in = vr_input();
         return in.active && !menu_open() && !wheel_has_stick() ? in.stick[1 - vr_move_hand()][0] : 0.0f;
     }
 
     void vr_recentre() { g_recentre = true; }
     void vr_step_in() { g_middle = true; }
+
+    void vr_view_scale(VrView& v, float scale)
+    {
+        for (int j = 0; j < 3; ++j)
+        {
+            v.head[3][j] *= scale;
+            for (int h = 0; h < 2; ++h)
+            {
+                v.eye[h][3][j] *= scale;
+                v.hand[h][3][j] *= scale;
+                v.point[h][3][j] *= scale;
+                v.palm[h][3][j] *= scale;
+            }
+        }
+    }
     unsigned vr_recentres() { return g_recentres; }
 
     void vr_rumble(float strength) { g_rumble = strength; }

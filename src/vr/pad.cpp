@@ -1,6 +1,7 @@
 #include "pad.h"
 #include "camera.h"
 #include "dev_command.h"
+#include "gamepad.h"
 #include "menu_buttons.h"
 #include "script.h"
 #include "settings_menu.h"
@@ -172,10 +173,44 @@ namespace hrvr
             p.buttons = b;
         }
 
+        // A gamepad with the gun: the game's own layout, but the right stick
+        // turns the player as a controller's does (vr_turn_stick) and its
+        // click is the mod's.
+        void own_pad(Pad& p)
+        {
+            static bool was_game = false, was_open = false, wait = false;
+            const bool game = camera_in_game(), open = menu_open();
+            // What closed a menu does nothing more.
+            if (was_open && !open)
+                wait = true;
+            was_open = open;
+            if (game != was_game)
+                g_held = g_mode = 0;
+            was_game = game;
+            if (wait && !p.buttons && p.left_trigger < 30 && p.right_trigger < 30)
+                wait = false;
+            if (open || wait)
+            {
+                p.buttons = 0;
+                p.left_trigger = p.right_trigger = 0;
+            }
+            if (open)
+                p = Pad{};
+            if (!game)
+                return;
+            p.rx = p.ry = 0;
+            const bool both = (p.buttons & LThumb) && (p.buttons & RThumb);
+            if (sprint((p.buttons & LThumb) != 0 && !both, p.lx / 32767.0f, p.ly / 32767.0f))
+                p.buttons |= LThumb;
+            else
+                p.buttons &= ~LThumb;
+            p.buttons &= ~RThumb;
+        }
+
         DWORD WINAPI get_state(DWORD user, State* s)
         {
             State real{};
-            const DWORD r = g_get(user, &real);
+            DWORD r = g_get(user, &real);
             if (user == 0)
             {
                 dev_command_frame(&run_command);
@@ -192,6 +227,31 @@ namespace hrvr
                 }
             }
             const VrInput in = vr_input();
+            // A PlayStation pad, which Windows' own list of pads has not got.
+            if (user == 0 && r != ERROR_SUCCESS && (gamepad_on() || !in.active))
+            {
+                Gamepad direct;
+                if (gamepad_direct(&direct))
+                {
+                    memcpy(&real.pad, &direct, sizeof(direct));
+                    static Pad last{};
+                    static DWORD packet = 0;
+                    if (memcmp(&last, &real.pad, sizeof(last)) != 0)
+                        ++packet;
+                    last = real.pad;
+                    real.packet = packet;
+                    r = ERROR_SUCCESS;
+                }
+            }
+            if (user == 0 && gamepad_on() && r == ERROR_SUCCESS)
+            {
+                if (s)
+                {
+                    own_pad(real.pad);
+                    *s = real;
+                }
+                return r;
+            }
             if (user != 0 || !in.active || !config().controls)
             {
                 if (r == ERROR_SUCCESS && s)
@@ -306,9 +366,14 @@ namespace hrvr
         DWORD WINAPI set_state(DWORD user, Rumble* v)
         {
             if (user == 0 && v)
-                vr_rumble((v->left > v->right ? v->left : v->right) / 65535.0f);
+            {
+                const float k = config().rumble;
+                vr_rumble(gamepad_on() ? 0.0f : (v->left > v->right ? v->left : v->right) / 65535.0f);
+                gamepad_rumble(gamepad_on() ? WORD(v->left * k) : 0,
+                               gamepad_on() ? WORD(v->right * k) : 0);
+            }
             const DWORD r = g_set(user, v);
-            return user == 0 && vr_input().active ? ERROR_SUCCESS : r;
+            return user == 0 && (vr_input().active || gamepad_on()) ? ERROR_SUCCESS : r;
         }
     }
 
@@ -319,7 +384,15 @@ namespace hrvr
         static DWORD last = 0;
         static bool was_game = false, armed = false, down = false;
         const VrInput in = vr_input();
-        if (!g_get || !wnd || !in.active || !config().controls)
+        const DWORD t = GetTickCount();
+        static DWORD told = 0;
+        if (wnd && !*connected && gamepad_connected() && (gamepad_on() || !in.active) &&
+            t - told >= 1000)
+        {
+            told = t;
+            PostMessageW(wnd, 0x0219, 7, 0);    // as below
+        }
+        if (!g_get || !wnd || gamepad_on() || !in.active || !config().controls)
             return;
         const bool game = camera_in_game();
         if (game != was_game)
@@ -373,6 +446,7 @@ namespace hrvr
         *kSet = &set_state;
         *kGet = &get_state;
         VirtualProtect((void*)kSet, 8, old, &old);
+        gamepad_start((GamepadGet)g_get);
         log("pad: hooked");
         return true;
     }

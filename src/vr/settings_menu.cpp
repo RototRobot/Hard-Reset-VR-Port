@@ -1,7 +1,9 @@
 #include "settings_menu.h"
 #include "aim_target.h"
+#include "arms.h"
 #include "camera.h"
 #include "dev_command.h"
+#include "gamepad.h"
 #include "menu_buttons.h"
 #include "pad.h"
 #include "weapon_wheel.h"
@@ -405,12 +407,46 @@ namespace hrvr
                    "Strength of the controllers' vibration. 0 = off.");
         }
 
+        void gamepad_page(Config& c)
+        {
+            ImGui::TextDisabled(!gamepad_connected() ? "No gamepad is connected."
+                : gamepad_gyro() ? "A gamepad with a gyro is connected."
+                                 : "A gamepad without a gyro is connected.");
+            toggle("Use a gamepad", &c.gamepad, kHands, L"gamepad",
+                   "Pick it up and it has the gun; use a VR controller and that has it "
+                   "again. Off: a gamepad works as in the game without VR.");
+            ImGui::SeparatorText("The gun follows");
+            if (choice("Your head", !c.gamepad_gyro_aim, true))
+            {
+                c.gamepad_gyro_aim = false;
+                save(kHands, L"gamepad_gyro", 0);
+            }
+            tip("The gun points where you look.");
+            if (choice("The gamepad's gyro", c.gamepad_gyro_aim, false))
+            {
+                c.gamepad_gyro_aim = true;
+                save(kHands, L"gamepad_gyro", 1);
+            }
+            tip("Turn the gamepad to aim. Works with PlayStation 4 and 5 gamepads. "
+                "With any other the gun follows your head.");
+            ImGui::BeginDisabled(!c.gamepad_gyro_aim);
+            slider("Gyro speed", &c.gyro_speed, 0.5f, 5, "%.1f", kHands, L"gyro_speed",
+                   "How far the gun turns when you turn the gamepad. 1 = just as far.");
+            ImGui::EndDisabled();
+            ImGui::SeparatorText("Buttons");
+            ImGui::TextDisabled("As in the game without VR, and:");
+            ImGui::TextDisabled("Right stick click: gun back to where you look");
+            ImGui::TextDisabled("Right stick click, hold: recentre");
+            ImGui::TextDisabled("Both stick clicks, hold: this menu");
+            ImGui::TextDisabled("Touchpad click (PlayStation): this menu");
+        }
+
         void gun_page(Config& c)
         {
             const Config defaults;
             ImGui::SeparatorText("Aim: where the crosshair goes");
             // In menus there is no barrel to go by.
-            ImGui::BeginDisabled(c.crosshair_free && !camera_in_game());
+            ImGui::BeginDisabled((c.crosshair_free && !camera_in_game()) || gamepad_on());
             if (ImGui::Button("Set it with a target"))
                 target_start();
             tip("Aim at a target and pull the trigger. It turns the gun in your "
@@ -570,6 +606,7 @@ namespace hrvr
                    L"player_height", "Lifts or lowers your eyes, whatever the world scale.");
             slider("Weapon scale", &c.weapon_scale, 0.5f, 1.5f, "%.2f", kVr, L"weapon_scale",
                    "The size of the weapon in your hand.");
+            ImGui::SeparatorText("Resolution");
             slider("Render scale", &c.render_scale, 0.5f, 1.5f, "%.2f", kVr,
                    L"render_scale", "Sharpness, compared with the size SteamVR asks "
                    "for. Lower is faster. Takes effect when the game is restarted.");
@@ -577,6 +614,87 @@ namespace hrvr
             vr_eye_size(&w, &h);
             ImGui::TextDisabled("Now %u x %u per eye. Restart the game to change it.",
                                 w, h);
+        }
+
+        void body_page(Config& c)
+        {
+            const bool found = arms_found(), own = arms_own();
+            ImGui::BeginDisabled(!found);
+            static const char* const views[] = { "First person", "Over the shoulder",
+                                                 "Board game" };
+            for (int i = 0; i < 3; ++i)
+            {
+                if (choice(views[i], c.view == i, i == 0))
+                {
+                    c.view = i;
+                    save(kVr, L"view", float(i));
+                }
+                tip("Behind your own eyes, close behind your character, or with the world "
+                    "as a small model before you. The character aims where you point.");
+            }
+            ImGui::Spacing();
+            if (c.view == 1)
+            {
+                slider("Distance", &c.shoulder_distance, 0.8f, 4, "%.2f m", kVr,
+                       L"shoulder_distance", "How far behind the character you are.");
+                slider("Height", &c.shoulder_height, -0.5f, 1.5f, "%+.2f m", kVr,
+                       L"shoulder_height", "Your eyes above the character's.");
+                slider("Side", &c.shoulder_side, -1, 1, "%+.2f m", kVr, L"shoulder_side",
+                       "How far you are to the side, so that you see past it.");
+            }
+            else if (c.view == 2)
+            {
+                slider("Character's size", &c.board_size, 6, 60, "%.0f cm", kVr, L"board_size",
+                       "How tall the character is on your table. The world goes with it.");
+                slider("Distance", &c.board_distance, 0.2f, 1.5f, "%.2f m", kVr,
+                       L"board_distance", "How far before you the character stands.");
+                slider("Height", &c.board_height, 0.1f, 1.5f, "%.2f m", kVr, L"board_height",
+                       "How far below your eyes the character is.");
+            }
+            if (c.view)
+            {
+                slider("Aim assist", &c.aim_help, 0, 1, "%.2f", kVr, L"aim_help",
+                       "Pointing near an enemy aims at it. Higher helps from further "
+                       "off, 0 = off.");
+                toggle("Stay out of walls", &c.view_collision, kVr, L"view_collision",
+                       "You come nearer when a wall would be in the way.");
+            }
+            ImGui::SeparatorText("What you see of yourself");
+            ImGui::BeginDisabled(c.view != 0);
+            static const char* const bodies[] = { "None", "Hands", "Arms", "Whole body" };
+            for (int i = 0; i < 4; ++i)
+            {
+                if (choice(bodies[i], c.view ? i == 3 : c.body == i, i == 0))
+                {
+                    c.body = i;
+                    save(kVr, L"body", float(i));
+                }
+                tip("In first person. From outside it is always the whole body.");
+            }
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(c.view != 0 || !c.body);
+            slider("Wrist angle", &c.hand_lean, -30, 90, "%.0f deg", kVr, L"hand_lean",
+                   "The free hand, seen from the wrist. Higher turns it up "
+                   "towards the thumb. Set it so that hand and arm are in line.");
+            ImGui::EndDisabled();
+            ImGui::SeparatorText("Whose body");
+            ImGui::BeginDisabled(!own);
+            for (int i = 0; i < 2; ++i)
+            {
+                if (choice(i ? "The mod's" : "Hard Reset Redux's", (own && !c.body_free) != (i == 1),
+                           i == 0))
+                {
+                    c.body_free = i == 1;
+                    save(kVr, L"body_free", float(i));
+                }
+                tip("Redux's is there once hrvr_get_body.exe has taken it out of your own copy.");
+            }
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
+            if (!found)
+                ImGui::TextDisabled("The body's files are missing: HardResetVR\\body_free.");
+            else if (!own)
+                ImGui::TextDisabled("For Redux's, run hrvr_get_body.exe once.");
         }
 
         void test_page(Config& c)
@@ -613,9 +731,10 @@ namespace hrvr
                 ImGui::TextDisabled("Changes are saved at once.");
                 const float help = ImGui::GetTextLineHeightWithSpacing() * 3.0f;
                 static const struct { const char* name; void (*draw)(Config&); } pages[] = {
-                    { "Controls", controls_page }, { "Gun", gun_page },
+                    { "Controls", controls_page }, { "Gamepad", gamepad_page },
+                    { "Gun", gun_page },
                     { "HUD and screen", display_page }, { "Comfort", comfort_page },
-                    { "Picture", world_page } };
+                    { "View and body", body_page }, { "Picture", world_page } };
                 if (ImGui::BeginTabBar("##pages"))
                 {
                     for (const auto& p : pages)
@@ -642,7 +761,10 @@ namespace hrvr
                 }
                 ImGui::Separator();
                 ImGui::PushTextWrapPos(0);
-                ImGui::TextUnformatted(g_tip ? g_tip : c.left_handed
+                ImGui::TextUnformatted(g_tip ? g_tip : gamepad_on()
+                    ? "Point by looking, or with the gyro. A presses, held it drags. "
+                      "The right stick scrolls. B closes this menu."
+                    : c.left_handed
                     ? "Pull the trigger to press, hold it to drag. The other hand's "
                       "trigger gives that hand the pointer. Y or A closes this menu."
                     : "Pull the trigger to press, hold it to drag. The other hand's "
@@ -740,6 +862,7 @@ namespace hrvr
     }
 
     bool menu_open() { return g_open; }
+    void menu_toggle() { set_open(!g_open); }
 
     bool menu_vignette() { return g_open && g_preview; }
 
@@ -753,8 +876,10 @@ namespace hrvr
 
     bool menu_frame(IDirect3DDevice9* dev, const VrView& v)
     {
-        const VrInput in = vr_input();
+        VrInput in = vr_input();
         buttons(in);
+        if (gamepad_on())
+            in = gamepad_menu_input<VrInput>();
         const int gun = config().left_handed ? 0 : 1;
         static bool was_back = false;
         const bool back_down = in.active && in.secondary[gun];
@@ -798,7 +923,10 @@ namespace hrvr
         if (g_just_opened || g_placed != vr_recentres())
             place(v, kLeft, kDown);
         g_just_opened = false;
-        choose_pointer(in);
+        if (gamepad_on())
+            g_pointer = gun;
+        else
+            choose_pointer(in);
         float at[2];
         const bool hit = aim(v, at);
         return draw(dev, in, hit ? at : nullptr) && g_open;

@@ -1,4 +1,6 @@
 #include "stereo.h"
+#include "arms.h"
+#include "gamepad.h"
 #include "placing.h"
 #include "camera.h"
 #include "dev_command.h"
@@ -152,6 +154,9 @@ namespace hrvr
         // game's aim, so the crosshair stays where the shots go.
         bool g_hud_on = false;
         bool g_hand_eye = false;        // see stereo_eye
+        // The engine's passes over what is solid start by clearing here.
+        const uintptr_t kClearNormals = 0x008A6C93, kClearColours = 0x00976905;
+        enum { NoPass, Normals, Colours } g_pass = NoPass;
         const float kMenuFrame = 0.59f; // from the main menu's camera, metres
         // Screen (x, y, 0, 1) to this eye's clip space, for the kinds of
         // drawing: the panel, the crosshair, what fills the whole view and
@@ -195,10 +200,14 @@ namespace hrvr
                 }
         }
 
+        // What a metre in the room is in the world, seen from outside too.
+        float g_scale = 1;
+        float metre() { return config().world_scale * g_scale; }
+
         void hud_panel(const Mat game, float metres, float (&out)[4][4])
         {
             const float ty = config().hud_size;
-            hud_panel(game, metres * config().world_scale,
+            hud_panel(game, metres * metre(),
                       ty * float(g_w) / float(g_h), ty, out);
         }
 
@@ -217,7 +226,7 @@ namespace hrvr
                 at[3][j] = mark.point[j] + head[2][j] * d -
                            head[0][j] * d * tx * mark.x -
                            head[1][j] * d * ty * mark.y;
-            hud_panel(at, d / config().world_scale, out);
+            hud_panel(at, d / metre(), out);
         }
 
         // Fades and the damage effect: straight ahead of the head, far away,
@@ -275,7 +284,7 @@ namespace hrvr
                 g_aim_metres = d;
                 for (int j = 0; j < 3; ++j)
                     at[3][j] = aim[j] + game[2][j] * d;
-                hud_panel(at, d / config().world_scale, g_huds[Aim]);
+                hud_panel(at, d / metre(), g_huds[Aim]);
             }
             else
             {
@@ -468,7 +477,8 @@ namespace hrvr
         bool aim_at_screen(const VrView& v, const Screen& s, float at[2])
         {
             const int hand = config().left_handed ? 0 : 1;
-            if (!config().controls || !v.valid || !v.hand_valid[hand])
+            // A gamepad has the menus' own way of choosing.
+            if (!config().controls || !v.valid || !v.hand_valid[hand] || gamepad_on())
                 return false;
             const Mat& m = v.hand[hand];
             const float n[3] = { s.x[1] * s.y[2] - s.x[2] * s.y[1],
@@ -689,6 +699,8 @@ namespace hrvr
                 if ((on & 2) && in.active &&
                     walk[0] * walk[0] + walk[1] * walk[1] > 0.04f)
                     wanted = true;
+                if ((on & 2) && gamepad_on() && gamepad_walk() > 0.25f)
+                    wanted = true;
                 if ((on & 1) && config().snap_turn > 0)
                 {
                     // Over before it could fade in: dark at once.
@@ -801,6 +813,8 @@ namespace hrvr
         // The hand without the gun: a see-through cube.
         bool hand_draw(IDirect3DDevice9* dev, const VrView& v)
         {
+            if (arms_shown())
+                return false;
             const OffHand state = two_hands_state();
             const int off = config().left_handed ? 1 : 0;
             if (state == OffHand::Hidden || !v.hand_valid[off] || !room_ready(dev))
@@ -1092,7 +1106,7 @@ namespace hrvr
             auto render = (void(__stdcall*)(unsigned))kRenderFrame;
             IDirect3DDevice9* dev = *kDevice;
             const bool headset = vr_active();
-            const VrView v = vr_view();
+            VrView v = vr_view();
             Mat game{}, base{};
             bool hands = false;
             float aim[3] = {}, menu[2] = {};
@@ -1112,6 +1126,8 @@ namespace hrvr
                 return;
             }
             const unsigned drawn = *kSnapshot;
+            g_scale = headset ? camera_scale(drawn) : 1.0f;
+            vr_view_scale(v, g_scale);
             g_mark_count = headset && hands ? camera_marks(drawn, g_marks) : 0;
             const RenderCamera mono = *kCamera;
             const float* const reach = (const float*)((BYTE*)kCamera + 0x570);
@@ -1121,6 +1137,10 @@ namespace hrvr
             unsigned start[kConsumedCount];
             for (int i = 0; i < kConsumedCount; ++i)
                 start[i] = *(unsigned*)(snap + kConsumed[i]);
+            if (headset && hands)
+                arms_frame(dev, camera_held(drawn), base, v);
+            else
+                arms_off();
             const bool own_pool = config().stereo_flares && flare_pool(dev);
             for (int eye = 0; eye < 2; ++eye)
             {
@@ -1148,6 +1168,7 @@ namespace hrvr
                         *(unsigned*)(snap + kFlareCount));
                 render(flags);
                 g_hud_on = g_shadow_on = g_hud_live = g_hand_eye = false;
+                g_pass = NoPass;
                 if (eye && own_pool)
                     swap_flares();
                 if (capture_on())
@@ -1191,6 +1212,21 @@ namespace hrvr
         memcpy(pos, kCamera->inv_view[3], 12);
         *pixels = float(g_h) * kCamera->proj[2][1][1] * 0.5f;
         return true;
+    }
+
+    void stereo_clear(const void* caller)
+    {
+        if (g_hand_eye)
+            g_pass = uintptr_t(caller) == kClearNormals ? Normals
+                   : uintptr_t(caller) == kClearColours ? Colours : NoPass;
+    }
+
+    void stereo_mesh(IDirect3DDevice9* dev)
+    {
+        if (g_pass == NoPass)
+            return;
+        arms_draw(dev, g_pass == Colours, kCamera->view, kCamera->view_proj[2]);
+        g_pass = NoPass;
     }
 
     void stereo_vs_constants(const float** v, unsigned first, unsigned count,
@@ -1393,6 +1429,7 @@ namespace hrvr
     {
         window_refit();
         menu_release();
+        arms_release();
         if (g_flat)
             g_flat->Release();
         g_flat = nullptr;

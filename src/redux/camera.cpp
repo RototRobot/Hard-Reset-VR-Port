@@ -5,6 +5,7 @@
 // head only looks.
 
 #include "redux.h"
+#include "../vr/third_person.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -18,28 +19,28 @@ namespace hrvr
     namespace
     {
         // CEntityCamera's table of functions.
-        const uintptr_t kPositionSlot = 0x140869300, kPosition = 0x1401CBCA0;
-        const uintptr_t kUpdateSlot = 0x140869398, kUpdate = 0x1401D1670;
-        const uintptr_t kGatherSlot = 0x1408693C8, kGather = 0x1401D1CB0;
+        const uintptr_t kPositionSlot = game(0x140869300), kPosition = game(0x1401CBCA0);
+        const uintptr_t kUpdateSlot = game(0x140869398), kUpdate = game(0x1401D1670);
+        const uintptr_t kGatherSlot = game(0x1408693C8), kGather = game(0x1401D1CB0);
         // CEntitySkinnedMesh's own.
-        const uintptr_t kMeshSlot = 0x14086C060, kMesh = 0x140225E20;
+        const uintptr_t kMeshSlot = game(0x14086C060), kMesh = game(0x140225E20);
         // The wait for the visibility test, the last user of the camera
         // before the scripts and the player move.
-        const uintptr_t kWaitCall = 0x140089F9E, kWait = 0x14016B3A0;
+        const uintptr_t kWaitCall = game(0x140089F9E), kWait = game(0x14016B3A0);
         // CSystem::RenderScene collects what the render thread will draw, and
         // waits for the jobs that do it: particles, lamps and their shadows.
-        const uintptr_t kSceneCall = 0x14008A152, kScene = 0x14008B1B0;
-        char** const kNodes = (char**)0x140CC1FF8;          // GTransformManager
+        const uintptr_t kSceneCall = game(0x14008A152), kScene = game(0x14008B1B0);
+        char** const kNodes = (char**)game(0x140CC1FF8);          // GTransformManager
         const size_t kNodeList = 8, kNodeSize = 0xA0, kNode = 0x34; // an entity's
         const size_t kParents = 0x18, kParentSize = 12;
 
-        char** const kWorld = (char**)0x140CC2000;          // GWorld
+        char** const kWorld = (char**)game(0x140CC2000);          // GWorld
         const size_t kCamera = 0xF90;                       // its m_camera
-        const char* const kMenus = (const char*)0x140D67230;    // GGameMenuManager
+        const char* const kMenus = (const char*)game(0x140D67230);    // GGameMenuManager
         const size_t kLoading = 0x3B4, kMenuLevel = 0x45C, kInMainMenu = 0x858;
-        const char* const kCursorLocked = (const char*)0x140D45938; // GInput.m_mouse
-        const int* const kFilm = (const int*)0x140C72320;   // GVideoPlayer, full screen
-        const unsigned* const kWriteIndex = (const unsigned*)0x141FE8790;
+        const char* const kCursorLocked = (const char*)game(0x140D45938); // GInput.m_mouse
+        const int* const kFilm = (const int*)game(0x140C72320);   // GVideoPlayer, full screen
+        const unsigned* const kWriteIndex = (const unsigned*)game(0x141FE8790);
 
         // CEntityCamera's matrices; then the same again for the weapon.
         const size_t kView = 0x70, kSets = 0xE0, kSet = 0x3C0;
@@ -56,7 +57,8 @@ namespace hrvr
         Mat g_head[2];                  // the head's node: to the world, and back
         float g_head_at[3];
         Mat g_base, g_aim;
-        bool g_hands = false;
+        bool g_hands = false, g_third = false;
+        float g_scale = 1;
         float g_point[3];
         float g_menu_size = 0.55f, g_menu_depth = 0;
         DWORD g_thread = 0;
@@ -70,10 +72,10 @@ namespace hrvr
         // things, by the game's own camera, which is in the hand. The answer
         // is left as it is, and frame.cpp draws what turns up there on the
         // thing itself.
-        const uintptr_t kToScreen = 0x1401D2540, kToScreenCall = 0x140444C44;
-        const uintptr_t kStackInfos = 0x140016D60;      // sq_stackinfos
-        void* const* const kScripts = (void* const*)0x140C99C50;    // SquirrelVM::_VM
-        const unsigned* const kScreen = (const unsigned*)0x140D67CD8;   // width, height
+        const uintptr_t kToScreen = game(0x1401D2540), kToScreenCall = game(0x140444C44);
+        const uintptr_t kStackInfos = game(0x140016D60);      // sq_stackinfos
+        void* const* const kScripts = (void* const*)game(0x140C99C50);    // SquirrelVM::_VM
+        const unsigned* const kScreen = (const unsigned*)game(0x140D67CD8);   // width, height
 
         void level(const Mat game, Mat out);
         bool main_menu();
@@ -201,7 +203,7 @@ namespace hrvr
                 g_pose_at = now;
                 g_have_pose = true;
             }
-            const ReduxView& v = g_pose;
+            ReduxView v = g_pose;
             const bool play = playing();
             if (play)
                 hands_before_camera(cam, v);
@@ -218,6 +220,9 @@ namespace hrvr
             memcpy(view, cam + kView, sizeof(view));
             rigid_inverse(view, g_aim);
             g_hands = play && hands_base(g_base);
+            g_third = g_hands && hands_third();
+            g_scale = g_third ? third_scale() : 1.0f;
+            view_scale(v, g_scale);
             if (g_hands)
                 hands_aim(g_point);
             else if (config().level_horizon)
@@ -266,6 +271,8 @@ namespace hrvr
         // Read from the camera's node, not from the matrices.
         float* position(char* cam, float* out)
         {
+            // What is visible is worked out from here: the head's place, also
+            // when that is not the character's.
             if (cam != g_changed || (!g_lent && GetCurrentThreadId() != g_thread))
                 return ((float* (*)(char*, float*))kPosition)(cam, out);
             memcpy(out, g_head_at, sizeof(g_head_at));
@@ -336,7 +343,7 @@ namespace hrvr
         void mesh(char* self, void* list, unsigned short chunk, unsigned short flags,
                   const void* box)
         {
-            if ((flags & 1) && g_stereo && g_hands && hands_sheath(self))
+            if ((flags & 1) && g_stereo && g_hands && !g_third && hands_sheath(self))
                 flags &= ~1;
             alignas(16) char copy[kBodyCopy];
             if (g_stereo && g_hands && body_gather(self, false, copy))
@@ -349,7 +356,7 @@ namespace hrvr
                     original(copy, list, chunk, 1, box);
                 return;
             }
-            if ((flags & 1) && g_stereo && own_body(self))
+            if ((flags & 1) && g_stereo && !g_third && own_body(self))
             {
                 flags &= ~1;
                 static bool said = false;
@@ -392,6 +399,8 @@ namespace hrvr
             s.menu_size = g_menu_size;
             s.menu_depth = g_menu_depth;
             s.hands = g_hands;
+            s.third = g_third;
+            s.scale = g_scale;
             memcpy(s.point, g_point, sizeof(s.point));
             // The scripts may skip a frame; what they drew is still there.
             static Mark last[kMarks];

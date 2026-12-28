@@ -8,6 +8,7 @@
 // at is not left out. Afterwards the game gets its own camera back: aiming
 // and scripts never see the head.
 
+#include "arms.h"
 #include "vr_math.h"
 
 namespace hrvr
@@ -41,6 +42,10 @@ namespace hrvr
     };
     const int kMarks = 8;
     int camera_marks(unsigned index, Mark out[kMarks]);
+    // How many of the game's metres one in the room is: in third person.
+    float camera_scale(unsigned index);
+    // The gun in the hand in snapshot `index`; only when that has `hands`.
+    const HeldGun& camera_held(unsigned index);
     // Playing, as opposed to a menu, a pause or a loading screen.
     bool camera_in_game();
 }

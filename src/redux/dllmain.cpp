@@ -5,6 +5,7 @@
 // Windows' own copy.
 
 #include "redux.h"
+#include "../vr/gamepad.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
@@ -32,6 +33,8 @@ extern "C"
     DWORD WINAPI XInputGetState(DWORD user, void* state)
     {
         static auto fn = (DWORD(WINAPI*)(DWORD, void*))real("XInputGetState");
+        if (!user && hrvr::session_active())
+            hrvr::gamepad_start((hrvr::GamepadGet)fn);
         const DWORD r = fn ? fn(user, state) : ERROR_DEVICE_NOT_CONNECTED;
         return user ? r : hrvr::pad_state(state, r);
     }
@@ -62,6 +65,9 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*)
     if (reason == DLL_PROCESS_ATTACH)
     {
         DisableThreadLibraryCalls(module);
+        // hrvr_get_body.exe only wants the game's main menu.
+        if (GetEnvironmentVariableW(L"HRVR_OFF", nullptr, 0))
+            return TRUE;
         hrvr::load_config();
         hrvr::log_open();
         // Without a headset the game stays as it is but for these calls.

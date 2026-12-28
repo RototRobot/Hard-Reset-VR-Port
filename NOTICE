@@ -7,5 +7,8 @@ This repository also contains third-party code under its own licences
 (TRAWindowed: MIT). See
 THIRD_PARTY_NOTICES.md.
 
+The character model and its animations (assets/) are not covered by the Apache
+License: see assets/body_free/LICENCE.txt (HardResetVR\body_free in a release).
+
 Hard Reset is a trademark of its owners. This project is an
 unofficial fan modification and contains no game data.

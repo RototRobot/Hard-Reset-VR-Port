@@ -37,6 +37,8 @@ namespace hrvr
     void vr_aim_turn(const Mat point, float up, float right, Mat out);
     // The poses the next frame is to be drawn with. Any thread.
     VrView vr_view();
+    // The same for a world this many times as large.
+    void vr_view_scale(VrView& v, float scale);
 
     // The controllers' buttons and sticks, read once per headset frame.
     struct VrInput

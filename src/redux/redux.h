@@ -1,5 +1,7 @@
 #pragma once
-// Hard Reset Redux: hr.x64.exe 1.1.3.0, which has no ASLR.
+// Hard Reset Redux: hr.x64.exe 1.1.3.0, which has no ASLR. GOG and Steam each
+// have a build of their own; addresses here are GOG's, and game() has those of
+// the one that runs.
 
 #include "../vr/vr_math.h"
 
@@ -13,7 +15,9 @@ struct ID3D11RenderTargetView;
 namespace hrvr
 {
     // --- patch.cpp
-    // The program is the version all addresses are for.
+    // Where something at this address in GOG's program is in the one running.
+    uintptr_t game(uintptr_t gog);
+    // The program is one the addresses are known for.
     bool patch_possible();
     // Sends one `call` of the game's to ours; false, and unchanged, when it
     // does not go to `was`.
@@ -68,6 +72,8 @@ namespace hrvr
         bool menu;          // the main menu: its text belongs on a thing there,
         float menu_size, menu_depth;    // half height over distance, metres
         bool hands;         // that is in the hand, and points at `point`
+        bool third;         // the character is before the player
+        float scale;        // the game's metres for one of the room's
         float point[3];
         int mark_count;
         Mark marks[kMarks];
@@ -88,6 +94,9 @@ namespace hrvr
     // --- hands.cpp: the weapon in the hand
     bool hands_install();
     // Main thread, in play, before the game works out its camera.
+    // The same poses where a metre of the room is `scale` of the game's.
+    void view_scale(ReduxView& v, float scale);
+    bool hands_third();                 // seen from outside, see third_person.h
     void hands_before_camera(const char* camera, const ReduxView& pose);
     // Where the headset is then seen from, level; false: from the game's camera.
     bool hands_base(Mat base);
@@ -120,6 +129,9 @@ namespace hrvr
     };
     void body_frame(const BodyPose& p); // main thread, once the hands are placed
     void body_off();
+    // From outside, a weapon where the animation has it hangs in the air: into
+    // the body's hand with it, turned as it was. Both in the world.
+    void body_grip(const char* entity, const Mat node, Mat weapon);
     bool body_shown();
     // A copy of the player's mesh for its picture or its shadow; false: it is
     // another mesh, or there is no body to show.

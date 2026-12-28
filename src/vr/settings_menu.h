@@ -8,6 +8,7 @@ namespace hrvr
 {
     // Open: the game gets nothing from the controllers.
     bool menu_open();
+    void menu_toggle();
     // The vignette's slider is being dragged: show it.
     bool menu_vignette();
     // The pause button was tapped, for as long as the game needs to see it.

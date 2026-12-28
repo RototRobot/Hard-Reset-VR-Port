@@ -21,6 +21,10 @@ namespace hrvr
     // From SetPixelShaderConstantF, the same way; `caller` is the game's code.
     void stereo_ps_constants(const float** v, unsigned first, unsigned count,
                              float* room, const void* caller);
+    // A target was cleared, by the code at `caller`; and before each indexed
+    // draw. Two of the engine's passes begin with that: the arms go in there.
+    void stereo_clear(const void* caller);
+    void stereo_mesh(IDirect3DDevice9* dev);
     // Before DrawPrimitive on the real device: puts full-screen effects and
     // the crosshair where they belong.
     void stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,

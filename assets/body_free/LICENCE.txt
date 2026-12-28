@@ -1,0 +1,10 @@
+Character model and animations of the Hard Reset VR mod
+(body_free folder and moves.bin)
+
+Made by Rototrobot with Meshy (meshy.ai). Copyright 2026 Rototrobot.
+
+These files are NOT covered by the Apache License of the mod's code. They come
+with the mod for use with the mod. Please do not reuse or redistribute them
+separately.
+
+They contain nothing taken from Hard Reset or Hard Reset Redux.

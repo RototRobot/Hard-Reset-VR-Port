@@ -2,7 +2,9 @@
 // straight to OpenXR or OpenVR. All of it happens on the render thread.
 
 #include "redux.h"
+#include "../vr/gamepad.h"
 #include "../vr/room_walk.h"
+#include "../vr/third_person.h"
 #include "../vr/two_hands.h"
 #include "../vr/vr_backend.h"
 
@@ -105,7 +107,8 @@ namespace hrvr
         // walks on takes the middle along, or would look at the player's back.
         void leash(Mat head)
         {
-            const float side = 0.4f, down = 0.8f, up = 0.25f;
+            const bool third = third_person() != FirstPerson;
+            const float side = third ? 1.5f : 0.4f, down = 0.8f, up = third ? 1.0f : 0.25f;
             const float n = sqrtf(head[3][0] * head[3][0] + head[3][2] * head[3][2]);
             // With the weapon in the hand the player comes along: room_walk.cpp.
             const float k = n > side && !room_active() ? side / n : 1.0f;
@@ -146,9 +149,28 @@ namespace hrvr
             }
         }
 
+        // With a gamepad there is one hand, wherever controllers may lie.
+        void make_hand(ReduxView& v)
+        {
+            const int gun = config().left_handed ? 0 : 1;
+            v.hand_valid[0] = v.hand_valid[1] = false;
+            Mat& m = v.hand[gun];
+            gamepad_hand(v.head, g_recentres, m, v.point[gun]);
+            memcpy(v.palm[gun], m, sizeof(m));
+            for (int j = 0; j < 3; ++j)
+                v.palm[gun][3][j] += config().world_scale *
+                                     (0.0969f * m[2][j] - 0.0055f * m[1][j]);
+            v.hand_valid[gun] = true;
+        }
+
         void publish(const XrFrame& f)
         {
             const float scale = config().world_scale;
+            const int asked = gamepad_frame(vr_input_used(pad_buttons()));
+            if (asked & GamepadMenu)
+                settings_open(!settings_open());
+            if (asked & GamepadRecentre)
+                g_recentre = true;
             const TrackedPose& hmd = f.poses[kPoseHmd];
             ReduxView v{};
             v.valid = f.eyes_valid && hmd.bPoseIsValid;
@@ -173,6 +195,8 @@ namespace hrvr
                 if (g_play)
                     leash(v.head);
                 read_hands(f, v);
+                if (gamepad_on())
+                    make_hand(v);
                 for (int e = 0; e < 2; ++e)
                 {
                     const XrEyeView& s = f.eyes[e];

@@ -9,7 +9,21 @@ namespace hrvr
 {
     namespace
     {
-        const DWORD kStamp = 0x579719BE;    // the exe's own build time
+        // The exe's own build time.
+        const DWORD kGog = 0x579719BE, kSteam = 0x57971AE6;
+        struct Moved { uintptr_t gog, steam; };
+        constexpr Moved kMoved[] = {
+#include "steam.inc"
+        };
+        uintptr_t g_unknown = 0;    // asked for, and not in the list
+
+        // Works while the constants of the other files are being made.
+        DWORD stamp()
+        {
+            const auto* base = (const unsigned char*)GetModuleHandleW(nullptr);
+            return ((const IMAGE_NT_HEADERS64*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew))
+                ->FileHeader.TimeDateStamp;
+        }
 
         // Jumps within reach of the game's calls: jmp [rip+0], address.
         unsigned char* g_stubs = nullptr;
@@ -27,15 +41,31 @@ namespace hrvr
         }
     }
 
+    uintptr_t game(uintptr_t gog)
+    {
+        static const bool steam = stamp() == kSteam;
+        if (!steam)
+            return gog;
+        for (const Moved& m : kMoved)
+            if (m.gog == gog)
+                return m.steam;
+        g_unknown = gog;
+        return 0;
+    }
+
     bool patch_possible()
     {
-        const auto* base = (const unsigned char*)GetModuleHandleW(nullptr);
-        const auto* nt = (const IMAGE_NT_HEADERS64*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
-        const DWORD stamp = nt->FileHeader.TimeDateStamp;
-        if (base == (const unsigned char*)0x140000000 && stamp == kStamp)
-            return true;
-        log("redux: not the hr.x64.exe this was made for (%p, %08X); left alone", base, stamp);
-        return false;
+        const HMODULE base = GetModuleHandleW(nullptr);
+        const DWORD is = stamp();
+        if (base != (HMODULE)0x140000000 || (is != kGog && is != kSteam))
+        {
+            log("redux: not an hr.x64.exe this was made for (%p, %08X); left alone", base, is);
+            return false;
+        }
+        log("redux: %s's program", is == kSteam ? "Steam" : "GOG");
+        if (g_unknown)
+            log("redux: %p is not known in it; left alone", (void*)g_unknown);
+        return !g_unknown;
     }
 
     bool patch_call(uintptr_t at, uintptr_t was, void* to)

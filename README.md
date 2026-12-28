@@ -3,15 +3,22 @@
 A VR mod for **Hard Reset** (the original game, Extended Edition) and **Hard Reset Redux**: full stereo 3D, head
 tracking, and the gun in your hand with motion controllers.
 
+- Play from your character's eyes, **over the shoulder**, or as a **board game** in front of you
+- **Motion controllers or a gamepad**, with gyro aiming on PlayStation gamepads
+- See your **hands, arms or whole body**. The original game has none, so the mod brings its own character, or takes the one
+  from your copy of Redux
+- Two-handed weapons, a katana you swing (Redux), real steps in your room, left-handed play
+- Everything is set in the headset, in the VR settings menu
+
 Each game has its own download. Both have the same VR settings and nearly the same controls.
 
 | Your game | Download | Made for |
 | --- | --- | --- |
 | Hard Reset (Extended Edition) | `HardResetExtendedVR` zip | Steam, version 1.51 |
-| Hard Reset Redux | `HardResetReduxVR` zip | GOG, 64-bit |
+| Hard Reset Redux | `HardResetReduxVR` zip | GOG or Steam, 64-bit |
 
-The **Steam version of Redux has not been tried**. If its program differs from GOG's, the mod leaves it alone and the game starts
-without VR; `hrvr.log` in the game folder then says so.
+The same Redux download works with GOG's and Steam's version. If a game update ever changes the program, the mod leaves it alone
+and the game starts without VR; `hrvr.log` in the game folder then says so.
 
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -43,11 +50,13 @@ Exile expansion.
 katana with your arm.
 
 You need your own copy of the game: [Hard Reset on Steam](https://store.steampowered.com/app/98400), or
-[Hard Reset Redux on GOG](https://www.gog.com/game/hard_reset_redux).
+Hard Reset Redux on [GOG](https://www.gog.com/game/hard_reset_redux) or
+[Steam](https://store.steampowered.com/app/407810).
 
 ## You need
 - One of the two games from the table above, installed and started once without the mod
-- A PC VR headset with motion controllers that have sticks, through OpenXR or SteamVR
+- A PC VR headset, through OpenXR or SteamVR, with motion controllers that have sticks, or a gamepad
+- Redux as well, only if you want its character in the original game. It is optional
 - For the original game: a graphics card with Vulkan 1.3 and a current driver. Redux does not need Vulkan
 
 ## Install
@@ -76,10 +85,35 @@ the game folder.
 
 ### Hard Reset Redux
 1. In GOG Galaxy: select Hard Reset Redux, the settings button beside Play, Manage installation, Show folder.
+   In Steam: right-click Hard Reset Redux, Manage, Browse local files.
 2. Extract everything in the zip into that folder, beside `hr.x64.exe`. No original file is replaced.
 3. Start your headset software, then start the game as usual. There is no extra launcher.
 
 To play without VR for a while, set `enabled = 0` under `[vr]` in `hrvr.ini`.
+
+### Updating
+Extract the new zip over the old files. To keep your settings, skip `hrvr.ini`: new settings start at their defaults. Saves
+and a character taken from Redux are not touched.
+
+### Optional, original game: play as the character from Redux
+The mod comes with its own character, so you can skip this. If you own **Hard Reset Redux**, from **GOG or Steam**, the tool
+`hrvr_get_body.exe` can copy its character from your own files. The download contains nothing from Redux.
+
+1. Install Redux. It does not need a VR mod. With the Steam version, start Steam and sign in.
+2. Quit both games, then run `hrvr_get_body.exe` in the **original** game's folder.
+3. It shows where it found Redux. If that is wrong or it found nothing, choose **Choose the Redux folder** and pick the folder
+   with `hr.x64.exe` in it.
+4. Choose **Fetch the body**. Redux opens, goes to its main menu and closes by itself after a few seconds. Leave it alone meanwhile.
+5. Start the original game. The character from Redux is now used. To change back: VR settings, **View and body** page, **Whose body**.
+
+You only do this once. Nothing in Redux is changed. The files are in `HardResetVR\body`; delete that folder to be rid of them.
+They come from the game, so please do not share them.
+
+If it does not work:
+- **"Another version":** the tool knows the current GOG and Steam versions of Redux. Update Redux and try again.
+- **Redux does not open:** start it once yourself, quit it, and try again.
+- **"The helper could not be started":** an antivirus program probably stopped it, because the tool reads the character out of
+  the running game. An exclusion for both game folders fixes that.
 
 ### Removing the mod
 Run `hrvr_uninstall.bat` in the game folder. Saves are the game's own and stay.
@@ -142,8 +176,23 @@ of VR settings, which can also give you the katana from the start.
 **Swap sticks and buttons** to change those over too: right stick walks, left stick turns, and A, B trade places with X, Y.
 
 The see-through cube is your other hand. It brightens where it can take hold of the gun.
-In Redux you can see your own hands or your whole body instead: VR settings, Picture page.
 Two-handed hold is on the Gun page: hold the grip, press once to take and again to let go, or off.
+
+**Gamepad:** pick one up and it has the gun; use a VR controller and that has it again. The gun points where you look, or with
+the gyro of a PlayStation 4 or 5 gamepad, where you turn the gamepad. Buttons are the game's own, plus: right stick click brings
+the gun back to where you look (hold: recentre), and both sticks held in, or the PlayStation touchpad's click, opens VR settings.
+It has its own page there.
+
+**Your body:** choose what you see of yourself: nothing, hands, arms (original game only) or the whole body. In the original game
+that is on the **View and body** page of VR settings, and starts with arms; in Redux it is on the Picture page, and starts with nothing.
+If your free hand looks bent at the wrist, set **Wrist angle** on the same page.
+
+**Third person:** VR settings, **View and body** page in the original game, **View** page in Redux.
+- **Over the shoulder** puts you behind your character at full size.
+- **Board game** makes the world a miniature in front of you, with the character 15 cm tall or whatever size you set.
+
+In both, point with the gun hand (or look, with a gamepad) and the character aims there. Aim assist locks on to an enemy you
+point near; its strength is on the same page.
 
 **One weapon wheel instead of two:** tick **Weapon wheel on the gun hand only** under Controls in VR settings. The gun hand's
 grip then shows the wheel (in the original game, of the weapon you hold), B changes weapons, and the other grip only takes hold of the gun.
@@ -160,7 +209,7 @@ In menus, point with the gun hand and pull the trigger. In VR settings either ha
 the pointer over, so that you can aim the gun while you adjust it. On controllers without a free menu button, X pauses.
 Keyboard: Home recentres, Insert opens VR settings. In the original game End swaps the eyes.
 
-**Health and ammo dial:** VR settings, HUD page. Move it and size it in your view, or wear it on either wrist, turned to
+**Health and ammo dial:** VR settings, HUD and screen page. Move it and size it in your view, or wear it on either wrist, turned to
 your eyes or lying flat like a watch.
 
 **Walking in your room** walks in the game too, on top of the stick. Walls still stop you, and you do not step off a high
@@ -193,10 +242,12 @@ Vive wands are not supported.
 - **Philip Rebohle, Joshua Ashton and everyone behind [DXVK](https://github.com/doitsujin/dxvk)**, which the
   original game's VR renderer is built on
 - **Omar Cornut** and contributors, for [Dear ImGui](https://github.com/ocornut/imgui), which draws the VR settings menu
+- **[Meshy](https://www.meshy.ai)**, with which the mod's own character and its animations were made
 - **chreden**, for [TRAWindowed](https://github.com/chreden/trawindowed), whose Direct3D wrapper this one follows
 
 Any mistakes in this mod are my own, not theirs.
 
 ## Licence
-Apache 2.0, see `LICENSE` and `NOTICE`. Other people's work: `THIRD_PARTY_NOTICES.md`. No game data is included.
+Apache 2.0, see `LICENSE` and `NOTICE`. The character model and its animations (`assets`) are not under that licence:
+see `assets/body_free/LICENCE.txt`, in the download `HardResetVR\body_free\LICENCE.txt`. Other people's work: `THIRD_PARTY_NOTICES.md`. No game data is included.
 Hard Reset is a trademark of its owners, who have nothing to do with this mod.

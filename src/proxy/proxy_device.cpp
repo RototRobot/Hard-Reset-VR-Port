@@ -294,6 +294,7 @@ namespace hrvr
         if (capture_on())
             capture_line("CLEAR flags %lX colour %08lX z %g  [%s]", flags, c, z,
                          WHERE);
+        stereo_clear(_ReturnAddress());
         return _device->Clear(n, r, flags, c, z, stencil);
     }
 
@@ -326,6 +327,7 @@ namespace hrvr
         if (capture_on())
             capture_line("DRAWI type %d verts %u prims %u  [%s]", (int)t, verts,
                          n, WHERE);
+        stereo_mesh(_device);
         return _device->DrawIndexedPrimitive(t, base, min_index, verts, start, n);
     }
 

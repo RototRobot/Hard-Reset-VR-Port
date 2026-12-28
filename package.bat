@@ -5,6 +5,7 @@ rem   release\HardResetExtendedVR-VERSION.zip   the original game
 rem   release\HardResetReduxVR-VERSION.zip      Hard Reset Redux
 if "%~1"=="" (echo Usage: package.bat VERSION & exit /b 1)
 set "ROOT=%~dp0"
+findstr /c:"HRVR_VERSION \"%~1\"" "%ROOT%src\common\version.h" >nul || (echo ERROR: src\common\version.h has another number, change it and build & exit /b 1)
 for %%N in (HardResetExtendedVR HardResetReduxVR) do (
     if exist "%ROOT%release\%%N-%~1" (echo ERROR: release\%%N-%~1 is already there & exit /b 1)
     if exist "%ROOT%release\%%N-%~1.zip" (echo ERROR: release\%%N-%~1.zip is already there & exit /b 1)

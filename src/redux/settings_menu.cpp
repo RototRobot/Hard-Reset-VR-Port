@@ -7,9 +7,11 @@
 #include "../vr/gamepad.h"
 #include "../vr/menu_buttons.h"
 #include "../vr/two_hands.h"
+#include "../vr/vr_backend.h"
 
 #include "../common/config.h"
 #include "../common/log.h"
+#include "../common/version.h"
 
 #include "imgui.h"
 
@@ -33,6 +35,7 @@ namespace hrvr
         const float kNear = 1.0f, kTarget = 5.0f;   // metres
         const float kLeft = 15.0f, kDown = 10.0f, kWidth = 38.0f;   // degrees
         const float kTargetWidth = 30.0f;
+        const float kLabelLow = 0.74f;      // of the menu's half height
 
         volatile bool g_open = false;
         bool g_was_open = false;
@@ -606,6 +609,9 @@ namespace hrvr
                 }
                 tip("Hangs at the edge of your view, or is worn like a watch.");
             }
+            toggle("Always on top", &c.dial_on_top, kVr, L"dial_on_top",
+                   "On: the dial shows through your hands, arms and gun. Off: "
+                   "they cover it when they are in front of it.");
             if (c.dial_place == 0)
             {
                 slider("Left / right", &c.dial_right, -0.5f, 0.5f, "%.2f m", kVr,
@@ -717,6 +723,22 @@ namespace hrvr
             unsigned w, h;
             session_eye_size(&w, &h);
             ImGui::TextDisabled("Now %u x %u per eye. Restart the game to change it.", w, h);
+            ImGui::SeparatorText("VR runtime");
+            static const char* const runtimes[] = { "Automatic", "OpenXR", "OpenVR" };
+            static const wchar_t* const names[] = { L"auto", L"openxr", L"openvr" };
+            for (int i = 0; i < 3; ++i)
+            {
+                if (choice(runtimes[i], c.vr_runtime == i, i == 0))
+                {
+                    c.vr_runtime = i;
+                    config_save(kVr, L"runtime", names[i]);
+                }
+                tip("How the game reaches the headset. Automatic takes OpenXR first. OpenVR "
+                    "is SteamVR's own. Takes effect when the game is restarted.");
+            }
+            ImGui::TextDisabled("Now %s. Restart the game to change it.",
+                                vr_backend() == VrBackendOpenVr ? "OpenVR"
+                                : vr_backend() == VrBackendOpenXr ? "OpenXR" : "no headset");
         }
 
         void view_page(Config& c)
@@ -815,6 +837,49 @@ namespace hrvr
             ImGui::End();
             if (!keep)
                 settings_open(false);
+        }
+
+        // The mod's name and number, in the middle at the picture's bottom.
+        void label_build(float size)
+        {
+            const char* const by = vr_backend() == VrBackendOpenVr ? "OpenVR"
+                                 : vr_backend() == VrBackendOpenXr ? "OpenXR" : "no headset";
+            char text[64];
+            sprintf_s(text, "Hard Reset VR %s (%s)", HRVR_VERSION, by);
+            ImDrawList* const d = ImGui::GetForegroundDrawList();
+            ImFont* const font = ImGui::GetFont();
+            const float tall = ImGui::GetFontSize() * 1.9f;
+            const ImVec2 wide = font->CalcTextSizeA(tall, FLT_MAX, 0, text);
+            const ImVec2 at((size - wide.x) * 0.5f, size - wide.y * 1.5f);
+            for (int i = 0; i < 9; ++i)     // dark around it, to be read on anything
+                if (i != 4)
+                    d->AddText(font, tall, ImVec2(at.x + (i % 3 - 1) * 3.0f, at.y + (i / 3 - 1) * 3.0f),
+                               IM_COL32(0, 0, 0, 110), text);
+            d->AddText(font, tall, at, IM_COL32_WHITE, text);
+        }
+
+        // Upright on the menu's bottom edge, as large from wherever that is.
+        void place_label(const float* c, const float* x, const float* y, float far_off)
+        {
+            const float scale = config().world_scale;
+            float nx = 0, ny = 0;
+            for (int j = 0; j < 3; ++j)
+            {
+                nx += x[j] * x[j];
+                ny += y[j] * y[j];
+            }
+            nx = fmaxf(sqrtf(nx), 1e-6f);
+            ny = fmaxf(sqrtf(ny), 1e-6f);
+            const float half = far_off * tanf(kWidth * 0.5f * 0.0174533f);
+            const float low = kLabelLow;
+            for (int j = 0; j < 3; ++j)
+            {
+                g_right[j] = x[j] / nx;
+                g_up[j] = y[j] / ny;
+                g_centre[j] = (c[j] - y[j] * low) / scale + g_up[j] * half;
+            }
+            g_distance = far_off;
+            g_wide = kWidth;
         }
 
         // The target: a picture without a pointer.
@@ -985,6 +1050,23 @@ namespace hrvr
         float at[2];
         const bool hit = aim(v, at);
         work(in, hit ? at : nullptr);
+        return paint(dev, ctx);
+    }
+
+    bool settings_label(ID3D11Device* dev, ID3D11DeviceContext* ctx, const MenuScreen& s,
+                        float far_off)
+    {
+        if (!make(dev))
+            return false;
+        place_label(s.c, s.x, s.y, far_off);
+        g_alone = g_has_laser = g_hit = false;
+        ImGuiIO& io = ImGui::GetIO();
+        io.DeltaTime = 1.0f / 90;
+        io.DisplaySize = ImVec2(float(kSize), float(kSize));
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        label_build(float(kSize));
         return paint(dev, ctx);
     }
 

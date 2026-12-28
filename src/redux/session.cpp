@@ -2,6 +2,7 @@
 // straight to OpenXR or OpenVR. All of it happens on the render thread.
 
 #include "redux.h"
+#include "../vr/aim_target.h"
 #include "../vr/gamepad.h"
 #include "../vr/room_walk.h"
 #include "../vr/third_person.h"
@@ -121,7 +122,8 @@ namespace hrvr
             }
         }
 
-        // Position from the grip, direction from the pointing pose if any.
+        // Position from the grip, which is the palm on every controller; direction
+        // from the pointing pose if any.
         void read_hands(const XrFrame& f, ReduxView& v)
         {
             const float scale = config().world_scale;
@@ -144,7 +146,8 @@ namespace hrvr
                     memcpy(m, aim, 3 * sizeof(aim[0]));
                 }
                 mul(m, g_origin_inv, v.point[h]);
-                vr_aim_turn(v.point[h], config().aim_pitch, config().aim_yaw, v.hand[h]);
+                gun_in_hand(v.point[h], v.palm[h][3], h, config().aim_pitch,
+                            config().aim_yaw, v.hand[h]);
                 v.hand_valid[h] = true;
             }
         }

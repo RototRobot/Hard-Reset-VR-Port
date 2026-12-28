@@ -199,7 +199,8 @@ grip then shows the wheel (in the original game, of the weapon you hold), B chan
 
 **Does the gun not point where you aim?** Controllers sit differently in the hand. In VR settings, Gun page, choose
 **Set it with a target**, aim at the target the way that feels right, and pull the trigger: the gun turns in your hand to
-point there. The sliders below it are for fine tuning, and the three under "Where the hand holds it" only move the gun.
+point there. The sliders below it are for fine tuning, and the three under
+"Where the hand holds it" only move the gun: your hand stays where your controller has it.
 
 **Do the shots not leave along the barrel?** Tick **Uncouple crosshair** on the same page. Crosshair and shots then have
 their own sliders, and the target moves only them: point the barrel at it and pull the trigger. The game goes on while the
@@ -210,7 +211,8 @@ the pointer over, so that you can aim the gun while you adjust it. On controller
 Keyboard: Home recentres, Insert opens VR settings. In the original game End swaps the eyes.
 
 **Health and ammo dial:** VR settings, HUD and screen page. Move it and size it in your view, or wear it on either wrist, turned to
-your eyes or lying flat like a watch.
+your eyes or lying flat like a watch. Hands, arms and gun cover it when they are in front of it; tick
+**Always on top** to have it show through them.
 
 **Walking in your room** walks in the game too, on top of the stick. Walls still stop you, and you do not step off a high
 edge by leaning over it. Off under Controls in VR settings: Real steps walk.
@@ -228,6 +230,8 @@ Quest, Index and Steam Frame controllers have bindings nobody has tried yet: rep
 Vive wands are not supported.
 
 ## Something wrong?
+- The main menu shows the version and how the game reaches your headset (OpenXR or OpenVR). If something looks or behaves wrong, try the other one:
+  VR settings, Picture page, **VR runtime**, then restart the game. If the one you chose does not start, the other is used.
 - Too slow: lower Render scale in VR settings, then the game's own shadow and post-processing options.
 - No picture in the headset: start the headset software first. `hrvr.log` in the game folder says what it found.
 - Redux starts without VR and there is no `hrvr.log`: the zip's files are not beside `hr.x64.exe`, or Windows blocked the mod.

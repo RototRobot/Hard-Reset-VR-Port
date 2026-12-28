@@ -13,7 +13,7 @@
 // (ovr_runtime.cpp, kept as the proven fallback while OpenXR settles in).
 // [vr] vr_runtime picks: auto tries OpenXR and falls back to OpenVR when
 // openxr_loader.dll is missing beside the game or no OpenXR runtime starts;
-// openxr / openvr use only that one.
+// openxr / openvr try that one first.
 //
 // openxr_loader.dll is delay-loaded (build.bat), so the game starts without
 // it: it is loaded here by full path first, and no OpenXR function is called
@@ -88,11 +88,11 @@ namespace hrvr
         const int choice = config().vr_runtime;
         log("vr: runtime choice %s",
             choice == 1 ? "openxr" : choice == 2 ? "openvr" : "auto");
-        if (choice != 2 && try_openxr())
-            return true;
-        if (choice != 1 && try_openvr())
-            return true;
-        return false;
+        // The other one if that does not start: the choice is made in a menu
+        // that only a headset shows.
+        if (choice == 2)
+            return try_openvr() || try_openxr();
+        return try_openxr() || try_openvr();
     }
 
     void xr_instance_shutdown()

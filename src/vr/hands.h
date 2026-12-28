@@ -24,12 +24,21 @@ namespace hrvr
     bool hands_aim(float point[3]);
     // The player is seen from outside, see third_person.h.
     bool hands_third();
+    // The health and ammo dial: its middle in the world, and its size.
+    bool hands_dial(float at[3], float* size);
     // The gun and the hands in this frame, for the player's body.
     void hands_held(HeldGun& out);
     // On the barrel's line for a hand that points like this: so far ahead of
     // the game's eye point, and above the barrel's middle. A shot starts at
     // kBarrelStart.
     const float kBarrelStart = 0.35f;
+    // The middle of the gun's handle, in the gun's axes from the game's eye, and
+    // how far the palm is from that.
+    const float kHandle[3] = { 0.18f, 0.30f, -0.33f };
+    const float kHandleHalf = 0.018f;
+    // The middle of the palm that holds the gun, from where v.hand is: right,
+    // forward, up in the gun's axes, for `gun_x` and the others at rest.
+    void palm_on_gun(int hand, float out[3]);
     void barrel_point(const Mat hand, float ahead, float above, float out[3]);
     // From the hand that holds the gun to the pose shots and crosshair go by:
     // the same, unless they have an angle of their own. The barrel's start

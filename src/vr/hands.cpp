@@ -805,6 +805,16 @@ namespace hrvr
 
     void hands_next() { g_have_pose = false; }
 
+    bool hands_dial(float at[3], float* size)
+    {
+        if (g_gauge.index < 0 || g_gauge.index >= node_count())
+            return false;
+        const float* const m = (const float*)node(g_gauge.index);
+        memcpy(at, m + 12, 12);
+        *size = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+        return true;
+    }
+
     unsigned long hands_snapped() { return g_snapped; }
 
     namespace
@@ -1175,6 +1185,16 @@ namespace hrvr
         // Only in third person does the seat change after the body has moved.
         if (g_third)
             work_out_now(camera);
+    }
+
+    void palm_on_gun(int hand, float out[3])
+    {
+        // The handle, and the palm on the outer side of it; see arms.cpp.
+        static const Config rest;
+        const float hold[3] = { rest.gun_x, rest.gun_y, rest.gun_z };
+        for (int i = 0; i < 3; ++i)
+            out[i] = kHandle[i] - hold[i];
+        out[0] += hand ? kHandleHalf : -kHandleHalf;
     }
 
     void barrel_point(const Mat hand, float ahead, float above, float out[3])

@@ -151,11 +151,7 @@ namespace hrvr
         }
 
         // The main menu, whose scene can be all around the player.
-        bool main_menu()
-        {
-            return config().main_menu_3d && kMenus[kInMainMenu] &&
-                   !*(const int*)(kMenus + kLoading) && *kFilm <= 0;
-        }
+        bool main_menu() { return config().main_menu_3d && camera_main_menu(); }
 
         // The heading alone, upright. Forward is -row 2; z is up. Straight
         // up or down, the top of the view tells it instead.
@@ -438,6 +434,11 @@ namespace hrvr
     }
 
     void camera_level(const Mat from, Mat out) { level(from, out); }
+
+    bool camera_main_menu()
+    {
+        return kMenus[kInMainMenu] && !*(const int*)(kMenus + kLoading) && *kFilm <= 0;
+    }
 
     bool camera_playing() { return g_stereo && playing(); }
 

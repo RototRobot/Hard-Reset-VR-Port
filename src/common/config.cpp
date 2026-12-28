@@ -63,6 +63,7 @@ namespace hrvr
         c.player_height = number(L"vr", L"player_height", c.player_height, -1.0f, 1.0f, path);
         c.weapon_scale = number(L"vr", L"weapon_scale", c.weapon_scale, 0.3f, 2.0f, path);
         c.dial_place = (int)number(L"vr", L"dial_place", 0.0f, 0.0f, 2.0f, path);
+        c.dial_on_top = GetPrivateProfileIntW(L"vr", L"dial_on_top", 0, path) != 0;
         c.dial_right = number(L"vr", L"dial_right", c.dial_right, -1.0f, 1.0f, path);
         c.dial_up = number(L"vr", L"dial_up", c.dial_up, -1.0f, 1.0f, path);
         c.dial_ahead = number(L"vr", L"dial_ahead", c.dial_ahead, -1.0f, 1.0f, path);

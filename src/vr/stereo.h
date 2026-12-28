@@ -29,6 +29,12 @@ namespace hrvr
     // the crosshair where they belong.
     void stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
                      UINT prims);
+    // Around DrawPrimitive: the writing on the dial at the player's hand.
+    bool stereo_near_text(IDirect3DDevice9* dev, UINT prims);
+    void stereo_near_text_done(IDirect3DDevice9* dev);
+    // Around the health and ammo dial's mesh: over hands and gun, if wanted.
+    bool stereo_dial(IDirect3DDevice9* dev, UINT verts, UINT prims);
+    void stereo_dial_done(IDirect3DDevice9* dev);
     // From SetScissorRect: may change the rectangle.
     void stereo_scissor(RECT* r);
     // While the world is drawn for an eye and the hand holds the gun, so that

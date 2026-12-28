@@ -12,6 +12,11 @@
 namespace hrvr
 {
     void target_start();
+    // The gun in the hand: it points where the controller does and these angles
+    // more, and the palm that holds it is the controller's.
+    void gun_in_hand(const Mat point, const float palm[3], int hand, float up, float right,
+                     Mat out);
+
     bool target_on();
     // Ends it; without `keep` the angles are what they were.
     void target_stop(bool keep);

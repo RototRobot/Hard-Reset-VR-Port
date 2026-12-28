@@ -753,6 +753,19 @@ namespace hrvr
             p.sword = g_sword;
             memcpy(p.weapon, g_held, sizeof(Mat));
             memcpy(p.grip, g_grip, sizeof(p.grip));
+            // The hand stays on the controller when the settings move the gun,
+            // so that one can be put into the other.
+            Mat hand;
+            float by[3];
+            mul(g_pose.hand[gun_hand()], base, hand);
+            to_node_axes(hand);
+            moved(by);
+            for (int j = 0; j < 3; ++j)
+            {
+                p.moved[j] = 0;
+                for (int i = 0; !g_sword && i < 3; ++i)
+                    p.moved[j] += by[i] * config().weapon_scale * hand[i][j];
+            }
             p.heading = g_heading;
             p.dt = dt;
             body_frame(p);
@@ -1557,6 +1570,17 @@ namespace hrvr
         for (int i = 0; i < 3; ++i)
             point[i] += d[i] * g_reach;
         return true;
+    }
+
+    void palm_on_gun(int hand, float out[3])
+    {
+        // Measured on the game's own hand, see body_frame. The sword stands
+        // steeper than the hand points.
+        const float a = g_sword ? config().sword_pitch * 0.0174533f : 0;
+        const float along = 0.005f, up = g_sword ? -0.004f : 0.056f;
+        out[0] = hand ? 0.028f : -0.028f;
+        out[1] = cosf(a) * along - sinf(a) * up;
+        out[2] = sinf(a) * along + cosf(a) * up;
     }
 
     void barrel_point(const Mat hand, float ahead, float above, float out[3])

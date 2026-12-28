@@ -318,7 +318,11 @@ namespace hrvr
         if (capture_on())
             capture_line("DRAW type %d prims %u  [%s]", (int)t, n, WHERE);
         stereo_draw(_device, t, start, n);
-        return _device->DrawPrimitive(t, start, n);
+        const bool text = stereo_near_text(_device, n);
+        const HRESULT hr = _device->DrawPrimitive(t, start, n);
+        if (text)
+            stereo_near_text_done(_device);
+        return hr;
     }
 
     HRESULT ProxyDevice::DrawIndexedPrimitive(D3DPRIMITIVETYPE t, INT base,
@@ -328,7 +332,11 @@ namespace hrvr
             capture_line("DRAWI type %d verts %u prims %u  [%s]", (int)t, verts,
                          n, WHERE);
         stereo_mesh(_device);
-        return _device->DrawIndexedPrimitive(t, base, min_index, verts, start, n);
+        const bool dial = stereo_dial(_device, verts, n);
+        const HRESULT hr = _device->DrawIndexedPrimitive(t, base, min_index, verts, start, n);
+        if (dial)
+            stereo_dial_done(_device);
+        return hr;
     }
 
     HRESULT ProxyDevice::DrawPrimitiveUP(D3DPRIMITIVETYPE t, UINT n,

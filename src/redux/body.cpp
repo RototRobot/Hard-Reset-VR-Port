@@ -343,7 +343,7 @@ namespace hrvr
             {
                 mul(grip, p.weapon, g_to[hand]);
                 for (int j = 0; j < 3; ++j)
-                    g_to[hand][3][j] = p.grip[j] + (g_to[hand][3][j] - p.grip[j]) *
+                    g_to[hand][3][j] = p.grip[j] - p.moved[j] + (g_to[hand][3][j] - p.grip[j]) *
                                                        config().weapon_scale;
             }
             else if (p.palm_ok[s])

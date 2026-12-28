@@ -1,6 +1,7 @@
 #include "arms.h"
 #include "arm_reach.h"
 #include "camera.h"
+#include "hands.h"
 #include "moves.h"
 #include "two_hands.h"
 #include "shaders/arms_vs.h"
@@ -31,11 +32,8 @@ namespace hrvr
         enum { NoBody, Hands, Arms, Whole };    // [vr] body
         enum Part : unsigned char { Other, Upright, Arm, Fingers, Thumb, Index, Cuff };
 
-        // How a hand holds a gun, in the gun's axes from the game's eye: the
-        // middle of the handle, how far the palm is from it, and how far the
-        // fingers point down from the barrel (degrees).
-        const float kHandle[3] = { 0.18f, 0.30f, -0.33f };
-        const float kHandleHalf = 0.018f, kHandleDown = 15.0f;
+        // How far the fingers on the handle point down from the barrel, degrees.
+        const float kHandleDown = 15.0f;
         // The other hand under it: where across, from where to where along, how
         // low; and how far its fingers point to the gun's far side (degrees).
         const float kUnder[4] = { 0.18f, 0.45f, 0.70f, -0.36f }, kUnderTurn = 50;
@@ -463,10 +461,12 @@ namespace hrvr
             memcpy(out, m, sizeof(m));
         }
 
-        // A place in the gun's axes from the game's eye, in the world.
-        void on_gun_at(const HeldGun& held, const float* at, float* out)
+        // A place in the gun's axes from the game's eye, in the world. `ours`:
+        // where it is with the gun unmoved in the hand, whatever is set.
+        void on_gun_at(const HeldGun& held, const float* at, float* out, bool ours = false)
         {
-            const Config& c = config();
+            static const Config rest;
+            const Config& c = ours ? rest : config();
             const float hold[3] = { c.gun_x, c.gun_y, c.gun_z };
             for (int j = 0; j < 3; ++j)
             {
@@ -503,14 +503,16 @@ namespace hrvr
             hand[3][3] = 1;
         }
 
-        // The hand bone on the gun's handle.
+        // The hand bone on the gun's handle. The hand stays on the controller
+        // when the settings move the gun, so that one can be put into the
+        // other; seen from outside it goes with the gun.
         void gun_hand(int s, const HeldGun& held, Mat hand)
         {
             const float in = s ? -1.0f : 1.0f;      // the way the palm faces
             const float a = kHandleDown * 0.0174533f, cs = cosf(a), sn = sinf(a);
             const Mat& g = held.gun;
             float handle[3];
-            on_gun_at(held, kHandle, handle);
+            on_gun_at(held, kHandle, handle, !held.third);
             for (int j = 0; j < 3; ++j)
             {
                 hand[0][j] = cs * g[1][j] - sn * g[2][j];

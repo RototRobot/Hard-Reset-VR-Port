@@ -73,7 +73,8 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*)
         // Without a headset the game stays as it is but for these calls.
         if (hrvr::config().vr_enabled && hrvr::patch_possible())
             hrvr::log("redux: %s", hrvr::camera_install() && hrvr::hands_install() &&
-                                           hrvr::frame_install() && hrvr::pointer_install()
+                                           hrvr::frame_install() && hrvr::pointer_install() &&
+                                           hrvr::dial_install()
                                        ? "ready" : "not all of the game could be changed");
     }
     return TRUE;

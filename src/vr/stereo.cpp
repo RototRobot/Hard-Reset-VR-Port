@@ -379,6 +379,9 @@ namespace hrvr
         IDirect3DTexture9* g_flat = nullptr;    // the picture on the screen
         IDirect3DStateBlock9* g_state = nullptr;
 
+        DWORD g_text_depth = D3DCMP_LESSEQUAL;  // see stereo_near_text
+        D3DVIEWPORT9 g_dial_view;               // see stereo_dial
+
         struct Dot { float x, y, z; DWORD colour; };
 
         bool room_ready(IDirect3DDevice9* dev)
@@ -1295,6 +1298,77 @@ namespace hrvr
         g_hud_kind = kind;
     }
 
+    // The game writes on things without regard to depth, but never over what
+    // it marks as the gun in the hand. The arms have that mark too, so they
+    // took the dial's writing away even from behind it. Near the eye it goes
+    // by depth instead, as the dial itself does.
+    bool stereo_near_text(IDirect3DDevice9* dev, UINT prims)
+    {
+        if (!g_hand_eye || prims != 2)
+            return false;
+        static const DWORD as[][2] = { { D3DRS_ZENABLE, D3DZB_FALSE },
+            { D3DRS_STENCILENABLE, TRUE }, { D3DRS_STENCILFUNC, D3DCMP_EQUAL },
+            { D3DRS_STENCILREF, 0 }, { D3DRS_STENCILMASK, 2 } };
+        for (const auto& s : as)
+        {
+            DWORD is = 0;
+            dev->GetRenderState(D3DRENDERSTATETYPE(s[0]), &is);
+            if (is != s[1])
+                return false;
+        }
+        float world[3][4];
+        if (FAILED(dev->GetVertexShaderConstantF(16, world[0], 3)))
+            return false;
+        float away = 0;
+        for (int j = 0; j < 3; ++j)
+        {
+            const float d = world[j][3] - kCamera->inv_view[3][j];
+            away += d * d;
+        }
+        const float most = 1.2f * config().world_scale * g_scale;
+        if (!(away < most * most))
+            return false;
+        dev->GetRenderState(D3DRS_ZFUNC, &g_text_depth);
+        float dial[3], size;
+        if (config().dial_on_top && hands_dial(dial, &size))
+        {
+            float apart = 0;
+            for (int j = 0; j < 3; ++j)
+                apart += (world[j][3] - dial[j]) * (world[j][3] - dial[j]);
+            if (apart < 0.16f * size * size)
+            {
+                dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+                return true;
+            }
+        }
+        dev->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+        dev->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+        dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        return true;
+    }
+
+    void stereo_near_text_done(IDirect3DDevice9* dev)
+    {
+        dev->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        dev->SetRenderState(D3DRS_ZFUNC, g_text_depth);
+        dev->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+    }
+
+    // The dial's own frame, known by its size: nearer than anything, and still
+    // right in itself.
+    bool stereo_dial(IDirect3DDevice9* dev, UINT verts, UINT prims)
+    {
+        if (verts != 5917 || prims != 6026 || !g_hand_eye || !config().dial_on_top ||
+            FAILED(dev->GetViewport(&g_dial_view)))
+            return false;
+        D3DVIEWPORT9 front = g_dial_view;
+        front.MinZ = 0;
+        front.MaxZ = 0.01f;
+        return SUCCEEDED(dev->SetViewport(&front));
+    }
+
+    void stereo_dial_done(IDirect3DDevice9* dev) { dev->SetViewport(&g_dial_view); }
+
     void stereo_ps_constants(const float** v, unsigned first, unsigned count,
                              float* room, const void* caller)
     {
@@ -1391,6 +1465,15 @@ namespace hrvr
             over = hand_draw(dev, v) || over;
         if (g_eyes_drawn && g_screen_room && !menu_open())
             over = room_pointer(dev, v) || over;
+        const bool named = g_eyes_drawn && fresh && v.valid && g_screen_on && !menu_open() &&
+                           camera_main_menu() &&
+                           menu_label(dev, g_screen.c, g_screen.x, g_screen.y,
+                                      g_screen_room ? kMenuFrame : config().screen_distance);
+        if (named)
+        {
+            menu_draw(dev, v);
+            over = true;
+        }
         if (menu_frame(dev, v) && g_eyes_drawn && fresh)
         {
             menu_draw(dev, v);

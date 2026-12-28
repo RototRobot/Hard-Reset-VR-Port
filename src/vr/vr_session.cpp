@@ -1,4 +1,5 @@
 #include "vr_session.h"
+#include "aim_target.h"
 #include "third_person.h"
 #include "gamepad.h"
 #include "vr_backend.h"
@@ -85,7 +86,8 @@ namespace hrvr
             }
         }
 
-        // Position from the grip, direction from the pointing pose if any.
+        // Position from the grip, which is the palm on every controller; direction
+        // from the pointing pose if any.
         void read_hands(const XrFrame& f, VrView& v)
         {
             const float scale = config().world_scale;
@@ -108,8 +110,8 @@ namespace hrvr
                     memcpy(m, aim, 3 * sizeof(aim[0]));
                 }
                 mul(m, g_origin_inv, v.point[h]);
-                vr_aim_turn(v.point[h], config().aim_pitch, config().aim_yaw,
-                            v.hand[h]);
+                gun_in_hand(v.point[h], v.palm[h][3], h, config().aim_pitch,
+                            config().aim_yaw, v.hand[h]);
                 v.hand_valid[h] = true;
             }
         }

@@ -68,13 +68,14 @@ namespace hrvr
         // frames in a row, so that passing states do not flash it up.
         const Mat kMenuCamera = { { 1, 0, 0, 0 }, { 0, 0, 1, 0 }, { 0, -1, 0, 0 },
                                   { 0.069f, -1.099f, 1.011f, 1 } };
+        volatile DWORD g_menu_seen = 0; // when it was last there
         bool main_menu(const BYTE* cam)
         {
             static int seen = 0;
             Mat view, m;
             memcpy(view, cam + kView, sizeof(view));
             rigid_inverse(view, m);
-            bool same = config().main_menu_3d && !*kCursorLocked && !*kLoading &&
+            bool same = !*kCursorLocked && !*kLoading &&
                         !(*kPaused & 1) &&
                         m[2][1] < (seen >= 10 ? -0.5f : -0.9f);
             for (int j = 0; j < 3; ++j)
@@ -82,8 +83,10 @@ namespace hrvr
                                (seen >= 10 ? 2.0f : 0.5f);
             seen = same ? seen + 1 : 0;
             if (seen == 10)
-                log("camera: main menu in 3D");
-            return seen >= 10;
+                log("camera: main menu");
+            if (seen >= 10)
+                g_menu_seen = GetTickCount();
+            return seen >= 10 && config().main_menu_3d;
         }
 
         void restore()
@@ -504,6 +507,12 @@ namespace hrvr
     bool camera_loading()
     {
         return *kLoading != 0;
+    }
+
+    bool camera_main_menu()
+    {
+        const DWORD at = g_menu_seen;
+        return at && GetTickCount() - at < 500 && !camera_loading();
     }
 
     bool camera_install()

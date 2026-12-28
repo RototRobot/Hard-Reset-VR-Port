@@ -501,6 +501,7 @@ namespace hrvr
                 move_cut(cut, g_to_eye[place]);
                 ((void (*)(void*, const int*))kSetCut)((void*)kDriver, cut);
             }
+            dial_piece(shader, what);
             ((void (*)(char*, char*, const char*, const char*, void*))kPiece)(
                 self, list, shader, what, params);
         }
@@ -704,7 +705,8 @@ namespace hrvr
             const bool world = s.stereo;
             MenuScreen screen;
             float from[3], to[3];
-            int beam = pointer_frame(v, menu_screen(v, s, screen) ? &screen : nullptr, from, to);
+            const bool on_screen = menu_screen(v, s, screen);
+            int beam = pointer_frame(v, on_screen ? &screen : nullptr, from, to);
             if (beam && !settings_ready(dev))
                 beam = 0;
             ID3D11Texture2D* const eyes[2] = { g_eye[0].picture, g_eye[1].picture };
@@ -727,7 +729,10 @@ namespace hrvr
             }
             const bool post = world && post_draw(dev, g_draw, v, eyes, targets, blur);
             const bool hand = world && settings_hand(dev, v);
-            const bool menu = settings_frame(dev, g_draw, v);
+            bool menu = settings_frame(dev, g_draw, v);
+            if (!menu && !settings_open() && v.valid && on_screen && camera_main_menu())
+                menu = settings_label(dev, g_draw, screen, s.stereo
+                    ? menu_depth(s) / config().world_scale : config().screen_distance);
             if (!post && !hand && !menu && !beam)
                 return;
             for (int e = 0; e < 2; ++e)

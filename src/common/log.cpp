@@ -1,4 +1,5 @@
 #include "log.h"
+#include "version.h"
 
 #include <windows.h>
 #include <cstdarg>
@@ -240,7 +241,7 @@ namespace hrvr
 
         SYSTEMTIME st{};
         GetLocalTime(&st);
-        fprintf(g_file, "Hard Reset VR proxy log  %04d-%02d-%02d %02d:%02d:%02d\n",
+        fprintf(g_file, "Hard Reset VR " HRVR_VERSION " log  %04d-%02d-%02d %02d:%02d:%02d\n",
                 st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
         fflush(g_file);
     }

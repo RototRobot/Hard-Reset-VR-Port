@@ -48,4 +48,6 @@ namespace hrvr
     const HeldGun& camera_held(unsigned index);
     // Playing, as opposed to a menu, a pause or a loading screen.
     bool camera_in_game();
+    // The main menu is on, on the flat screen too.
+    bool camera_main_menu();
 }

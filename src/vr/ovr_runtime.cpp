@@ -768,11 +768,21 @@ namespace hrvr
                 pose.bActive)
             {
                 copy_pose(pose.pose, &out->poses[kPoseLeft + h]);
-                // Windows Mixed Reality's own grip pose is there already;
-                // everyone else's is the palm.
+                // Windows Mixed Reality's own grip pose is there already. The
+                // others' is about the palm; OpenXR's, if SteamVR has it for
+                // this controller, is exactly that, as in the other backend.
                 if (g_controller[h] != XrControllerHpReverb &&
                     g_controller[h] != XrControllerWmr)
+                {
+                    vr::InputPoseActionData_t palm{};
+                    if (g_pose_xr[h] &&
+                        g_input->GetPoseActionDataForNextFrame(g_pose_xr[h],
+                            vr::TrackingUniverseSeated, &palm, sizeof(palm),
+                            vr::k_ulInvalidInputValueHandle) == vr::VRInputError_None &&
+                        palm.bActive && palm.pose.bPoseIsValid)
+                        copy_pose(palm.pose, &out->poses[kPoseLeft + h]);
                     palm_to_gun(&out->poses[kPoseLeft + h]);
+                }
             }
         }
         for (int i = 0; i < 2; ++i)

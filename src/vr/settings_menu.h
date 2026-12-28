@@ -26,5 +26,9 @@ namespace hrvr
         bool alone;                     // nothing else is to be seen
     };
     const MenuPanel& menu_panel();
+    // The mod's name and number for the game's main menu, into the panel. The
+    // menu's middle, half width and half height, and how far off it is.
+    bool menu_label(IDirect3DDevice9* dev, const float* c, const float* x, const float* y,
+                    float far_off);
     void menu_release();
 }

@@ -22,16 +22,17 @@ namespace hrvr
         enum { Off, Aiming, Checking } g_step = Off;
         float g_old[2];                 // the angles from before
         bool g_free = false;            // it is the crosshair's that are sought
-        Mat g_past[kPast], g_pull;
+        struct Past { Mat hand; float palm[3]; } g_past[kPast], g_pull;
         unsigned g_seen = 0;
         bool g_ready = false, g_pulling = false, g_too_far = false;
         float g_dot[2];                 // where the gun points, 0..1
         bool g_dot_on = false;
 
         // The angles with which a shot from this hand hits the target. The
-        // crosshair's turn about the barrel's start, the gun's about the hand.
-        bool solve(const Mat hand, const float* target, float* pitch, float* yaw)
+        // crosshair's turn about the barrel's start, the gun's about the palm.
+        bool solve(const Past& past, int side, const float* target, float* pitch, float* yaw)
         {
+            const Mat& hand = past.hand;
             float from[3] = { hand[3][0], hand[3][1], hand[3][2] };
             if (g_free)
                 barrel_point(hand, kBarrelStart, 0, from);
@@ -47,7 +48,7 @@ namespace hrvr
                 if (g_free)
                     break;
                 Mat gun;
-                vr_aim_turn(hand, *pitch, *yaw, gun);
+                gun_in_hand(hand, past.palm, side, *pitch, *yaw, gun);
                 // The barrel is not in the middle of the hand.
                 barrel_point(gun, kBarrelStart, 0, from);
             }
@@ -63,6 +64,19 @@ namespace hrvr
             swprintf_s(text, L"%.4g", v);
             config_save(L"controllers", key, text);
         }
+    }
+
+    void gun_in_hand(const Mat point, const float palm[3], int hand, float up, float right,
+                     Mat out)
+    {
+        float at[3];
+        palm_on_gun(hand, at);
+        Mat m;
+        vr_aim_turn(point, up, right, m);
+        for (int j = 0; j < 3; ++j)
+            m[3][j] = palm[j] - config().weapon_scale *
+                      (at[0] * m[0][j] - at[1] * m[2][j] + at[2] * m[1][j]);
+        memcpy(out, m, sizeof(m));
     }
 
     bool target_on() { return g_step != Off; }
@@ -121,8 +135,11 @@ namespace hrvr
             return;
         }
         for (unsigned i = g_seen ? kPast - 1 : 0; i < kPast; ++i, ++g_seen)
-            memcpy(g_past[g_seen % kPast], g_free ? v.hand[gun] : v.point[gun],
-                   sizeof(Mat));
+        {
+            Past& p = g_past[g_seen % kPast];
+            memcpy(p.hand, g_free ? v.hand[gun] : v.point[gun], sizeof(Mat));
+            memcpy(p.palm, v.palm[gun][3], sizeof(p.palm));
+        }
 
         const float pull = in.trigger[gun];
         if (pull < 0.1f)
@@ -133,7 +150,7 @@ namespace hrvr
         else if (!g_pulling)
         {
             g_pulling = true;
-            memcpy(g_pull, g_past[g_seen % kPast], sizeof(Mat));    // the oldest
+            g_pull = g_past[g_seen % kPast];    // the oldest
         }
         if (g_ready && pull > 0.6f)
         {
@@ -144,7 +161,7 @@ namespace hrvr
                 return;
             }
             float pitch, yaw;
-            g_too_far = !solve(g_pull, middle, &pitch, &yaw);
+            g_too_far = !solve(g_pull, gun, middle, &pitch, &yaw);
             log("target: aimed, %.1f up, %.1f right%s", pitch, yaw,
                 g_too_far ? ", too far" : "");
             if (!g_too_far)
@@ -158,7 +175,8 @@ namespace hrvr
             return;
         // Where a shot would go through the target.
         Mat held, hand;
-        vr_aim_turn(v.point[gun], config().aim_pitch, config().aim_yaw, held);
+        gun_in_hand(v.point[gun], v.palm[gun][3], gun, config().aim_pitch, config().aim_yaw,
+                    held);
         shot_pose(held, hand);
         float from[3], normal[3], on = 0, dn = 0;
         barrel_point(hand, kBarrelStart, 0, from);

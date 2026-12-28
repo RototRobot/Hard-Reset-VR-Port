@@ -91,6 +91,11 @@ namespace hrvr
     // The world is on, with no menu, film or loading in front of it.
     bool camera_playing();
 
+    // --- dial_depth.cpp: the dial behind what is in front of it
+    bool dial_install();
+    // One piece of the picture, its shader already set, just before it is drawn.
+    void dial_piece(const void* shader, const void* what);
+
     // --- hands.cpp: the weapon in the hand
     bool hands_install();
     // Main thread, in play, before the game works out its camera.
@@ -110,6 +115,9 @@ namespace hrvr
     // 25 cm behind the hand, and above the barrel's middle. A shot starts at
     // kBarrelStart.
     const float kBarrelStart = 0.5f;
+    // The middle of the palm that holds the gun, from where v.hand is: right,
+    // forward, up in the gun's axes, for `gun_x` and the others at rest.
+    void palm_on_gun(int hand, float out[3]);
     void barrel_point(const Mat hand, float ahead, float above, float out[3]);
     // From the hand that holds the gun to the pose shots and crosshair go by:
     // the same, unless they have an angle of their own. The barrel's start
@@ -125,6 +133,7 @@ namespace hrvr
         bool palm_ok[2], armed, sword;
         Mat weapon;                     // the one in the hand, if armed
         float grip[3];                  // about which it has its size
+        float moved[3];                 // how far the settings move it in the hand, in the world
         float heading, dt;
     };
     void body_frame(const BodyPose& p); // main thread, once the hands are placed
@@ -166,6 +175,11 @@ namespace hrvr
     void settings_hand_draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* eye, unsigned w,
                             unsigned h, const Mat to_eye, const float from[3], const ReduxView& v);
 
+    // The mod's name and number on that menu; painted and drawn like the above.
+    struct MenuScreen { float c[3], x[3], y[3]; };  // middle, half width, half height
+    bool settings_label(ID3D11Device* dev, ID3D11DeviceContext* ctx, const MenuScreen& s,
+                        float far_off);
+
     // A beam to the game's menus, and a dot where it ends: 1 = dim, without it.
     bool settings_ready(ID3D11Device* dev);
     void settings_beam(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* eye, unsigned w,
@@ -173,7 +187,6 @@ namespace hrvr
                        const float to[3], int state);
 
     // --- pointer.cpp: the game's menus, pointed at. All in tracking space.
-    struct MenuScreen { float c[3], x[3], y[3]; };  // middle, half width, half height
     // Render thread, each frame; no screen in play. 0 = nothing to show, 2 =
     // the beam from `from` to `to` has the choice, 1 = the pad or the mouse.
     int pointer_frame(const ReduxView& v, const MenuScreen* s, float from[3], float to[3]);
@@ -185,6 +198,8 @@ namespace hrvr
     bool post_draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const ReduxView& v,
                    ID3D11Texture2D* const eye[2], ID3D11RenderTargetView* const target[2],
                    float blur);
+
+    bool camera_main_menu();            // the main menu is on, flat or not
 
     // --- frame.cpp: the picture
     bool frame_install();

@@ -95,6 +95,8 @@ namespace hrvr
         // The health and ammo dial: 0 = in the view, moved by so many metres,
         // 1 = on the other hand's wrist, 2 = on the gun hand's.
         int dial_place = 0;
+        // Over hands, arms and gun even where those are nearer.
+        bool dial_on_top = false;
         float dial_size = 1.0f;
         float dial_right = 0.0f, dial_up = 0.0f, dial_ahead = 0.0f;
         // On a wrist: from the palm along the arm, out from the back of the

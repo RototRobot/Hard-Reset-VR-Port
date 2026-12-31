@@ -2,6 +2,7 @@
 #include "gamepad.h"
 #include "placing.h"
 #include "room_walk.h"
+#include "smooth_walk.h"
 #include "camera.h"
 #include "third_person.h"
 #include "vr_session.h"
@@ -74,6 +75,7 @@ namespace hrvr
 
         Slot g_head, g_gauge, g_model;
         int g_body = -1;
+        const BYTE* const* const kPhysics = (const BYTE* const*)0x00AD6578;
         volatile int g_watch = -1;      // the head node, for the hook
         bool g_on = false;
         bool g_have_pose = false;
@@ -187,6 +189,61 @@ namespace hrvr
             }
         }
 
+        Slot g_walk;                    // the body, see smooth_walk.h
+        float g_behind[2] = {};         // room_steps() as shown, less as it is
+
+        const float* own_place();       // the physics', null: not walking
+        bool on_moving_ground(const float* at);
+        void touch(int i);
+
+        // Puts the body where it is between two steps of the physics. All that
+        // goes by its node comes along; the physics keeps its own.
+        void walk_body()
+        {
+            const float* const own = config().smooth_walk ? own_place() : nullptr;
+            g_walk.index = g_body;
+            g_walk.read();
+            bool same = own != nullptr;
+            for (int i = 0; i < 3 && same; ++i)
+                same = fabsf(own[i] - g_walk.pos[i]) < 0.002f;
+            if (!same)
+            {
+                smooth_walk_stop();
+                if (g_walk.written)
+                {
+                    g_walk.put_back();
+                    touch(g_body);
+                }
+                return;
+            }
+            const BYTE* const w = *kPhysics;
+            // Its frame counter goes on only after the step; what is left and
+            // what the frame took are never both the same twice.
+            // The count at +68 is 1 for two steps as well; their time is right.
+            const float length = *(const float*)(w + 0x6C);
+            int steps = length > 0 ? int(*(const float*)(w + 0x74) / length + 0.5f) : 0;
+            if (*(const int*)(w + 0x68) > steps)
+                steps = 1;      // slow motion shortens that time
+            const StepClock clock = { *(const float*)(w + 0x64), length, steps,
+                                      (unsigned long long)*(const unsigned*)(w + 0x7C) << 32 |
+                                          *(const unsigned*)(w + 0x64) };
+            static bool carried = false;
+            if (clock.steps > 0)
+                carried = on_moving_ground(own);
+            float is[5], at[5];
+            memcpy(is, g_walk.pos, 12);
+            room_steps(is + 3);
+            smooth_walk(is, clock, carried, at);
+            for (int j = 0; j < 2; ++j)
+                g_behind[j] = at[3 + j] - is[3 + j];
+            if (memcmp(at, node(g_body) + kLocalPos, 12) == 0)
+                return;
+            memcpy(g_walk.our_pos, at, 12);
+            memcpy(g_walk.our_quat, g_walk.quat, sizeof(g_walk.quat));
+            g_walk.write();
+            touch(g_body);
+        }
+
         // The headset's frame in the world: level, at the player's eyes.
         void make_base(Mat base)
         {
@@ -202,7 +259,10 @@ namespace hrvr
             if (room_active())
             {
                 float walked[2];
-                room_walked(b, walked);
+                const bool ours = g_walk.written && memcmp(b, g_walk.our_pos, 12) == 0;
+                room_walked(ours ? g_walk.pos : b, walked);
+                for (int j = 0; ours && j < 2; ++j)
+                    walked[j] += g_behind[j];
                 base[3][0] -= walked[0];
                 base[3][1] -= walked[1];
             }
@@ -257,6 +317,7 @@ namespace hrvr
         // Puts the head node at the hand and the gauge back by the head.
         void place()
         {
+            walk_body();
             g_head.read();
             Mat base, body, gun, inv;
             if (g_third)
@@ -676,6 +737,11 @@ namespace hrvr
                     g_model.put_back();
                 if (same)
                     g_head.put_back();
+                if (same && g_walk.written && g_body == link(head).parent)
+                {
+                    g_walk.put_back();
+                    touch(g_body);
+                }
                 touch(head);
             }
             g_watch = g_sized = g_scaled = -1;
@@ -684,6 +750,8 @@ namespace hrvr
             g_head = Slot();
             g_gauge = Slot();
             g_model = Slot();
+            g_walk = Slot();
+            smooth_walk_stop();
             g_body = -1;
         }
     }
@@ -852,10 +920,14 @@ namespace hrvr
             const bool ours = [&] {
                 if (!g_on || !g_placed || (flags & 0xFFFF) != kShotKind)
                     return false;
-                const float* b = (const float*)(node(g_body) + kLocalPos);
-                const float up = v[2] - b[2];
-                return fabsf(v[0] - b[0]) < 0.1f && fabsf(v[1] - b[1]) < 0.1f &&
-                       up > 0.2f && up < 2.2f;
+                // The body as it is shown, or as the physics has it.
+                const float* const at[2] = { (const float*)(node(g_body) + kLocalPos),
+                                             g_walk.written ? g_walk.pos : nullptr };
+                for (const float* b : at)
+                    if (b && fabsf(v[0] - b[0]) < 0.1f && fabsf(v[1] - b[1]) < 0.1f &&
+                        v[2] - b[2] > 0.2f && v[2] - b[2] < 2.2f)
+                        return true;
+                return false;
             }();
             const float before[3] = { v[0], v[1], v[2] };
             if (ours)
@@ -1010,6 +1082,55 @@ namespace hrvr
             return out.fraction < 1.0f;
         }
 
+        // Under the feet: a lift, or anything else with a speed.
+        bool on_moving_ground(const float* at)
+        {
+            void* const world = *kScene ? *(void**)(*kScene + 0x10) : nullptr;
+            if (!world)
+                return false;
+            const float from = at[2] + 0.5f, to = at[2] - 0.4f;
+            float z = from;
+            // Goes on through the player's own feet and whoever else is there.
+            for (int tries = 0; tries < 8 && z > to; ++tries)
+            {
+                RayIn in{};
+                RayOut out{};
+                for (int i = 0; i < 2; ++i)
+                    in.from[i] = in.to[i] = at[i];
+                in.from[2] = z;
+                in.to[2] = to;
+                in.use_filter = 1;
+                in.filter = g_shot_flags | 0x10000;
+                out.fraction = 1.0f;
+                out.key[0] = out.key[3] = -1;
+                ((void(__fastcall*)(void*, void*, RayIn*, RayOut*))0x005CDFB0)(
+                    world, nullptr, &in, &out);
+                if (out.fraction >= 1.0f || !out.body)
+                    return false;
+                const BYTE* const hit = (const BYTE*)out.body;
+                if (kCharacters >> (*(const unsigned*)(hit + kFilterInfo) & 31) & 1)
+                {
+                    z += (to - z) * out.fraction - 0.02f;
+                    continue;
+                }
+                // It is a part of its hkpRigidBody and says where that begins.
+                const int start = *(const signed char*)(hit + 0x10);
+                if (start != -0x10)
+                    return false;
+                const float* const v = (const float*)(hit + start + 0x1B0);
+                return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 0.02f * 0.02f;
+            }
+            return false;
+        }
+
+        ULONGLONG g_walked_at = 0;
+
+        const float* own_place()
+        {
+            return g_character && GetTickCount64() - g_walked_at < 200 ? place_of(g_character)
+                                                                      : nullptr;
+        }
+
         void __fastcall set_speed(void* character, void*, const float* speed, float dt)
         {
             alignas(16) float v[4];
@@ -1018,6 +1139,7 @@ namespace hrvr
             const float* const world = (const float*)*kScene;
             const float stretch = world[0x80 / 4];
             g_character = character;
+            g_walked_at = GetTickCount64();
             room_push(v, place_of(character), stretch > 0.01f ? world[0x74 / 4] / stretch : 0,
                       ground);
             ((void(__fastcall*)(void*, void*, const float*, float))kSetSpeed)(
@@ -1144,6 +1266,7 @@ namespace hrvr
             if (dt < 0.002f || link(g_head.index).parent != g_body)
                 return;
             last = now;
+            walk_body();
             const float* const b = (const float*)(node(g_body) + kLocalPos);
             static float was[3];
             const float x = (b[0] - was[0]) / dt, y = (b[1] - was[1]) / dt;
@@ -1186,8 +1309,10 @@ namespace hrvr
             return;
         watch_body();
         touch(g_watch);
-        // Only in third person does the seat change after the body has moved.
-        if (g_third)
+        // The engine has worked out what moved before the seat changed, or
+        // before the body went between two steps. It does so again only for
+        // what it happens to need, like a dial in view: the gun shook without.
+        if (g_third || g_walk.written)
             work_out_now(camera);
     }
 

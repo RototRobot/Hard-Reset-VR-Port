@@ -206,6 +206,9 @@ point there. The sliders below it are for fine tuning, and the three under
 their own sliders, and the target moves only them: point the barrel at it and pull the trigger. The game goes on while the
 target is up, so do it somewhere quiet.
 
+**Is the crosshair hard to see?** In VR settings, HUD and screen page, pick a colour under **High visibility crosshair**. It is then
+drawn in that colour, thicker and with a dark edge around it.
+
 In menus, point with the gun hand and pull the trigger. In VR settings either hand can point: pull its trigger to take
 the pointer over, so that you can aim the gun while you adjust it. On controllers without a free menu button, X pauses.
 Keyboard: Home recentres, Insert opens VR settings. In the original game End swaps the eyes.
@@ -216,6 +219,9 @@ your eyes or lying flat like a watch. Hands, arms and gun cover it when they are
 
 **Walking in your room** walks in the game too, on top of the stick. Walls still stop you, and you do not step off a high
 edge by leaning over it. Off under Controls in VR settings: Real steps walk.
+
+Walking is smoothed to your headset's refresh rate; the game itself moves you only 60 times a second.
+Off under Controls in VR settings: Smooth walking.
 
 **World scale and height** are separate: World scale changes how big the world looks, while your body, gun and dial
 stay the same size. Player height lifts or lowers your eyes. Weapon scale is for the gun in your hand alone. Menus and

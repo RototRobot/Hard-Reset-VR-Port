@@ -317,7 +317,8 @@ namespace hrvr
     {
         if (capture_on())
             capture_line("DRAW type %d prims %u  [%s]", (int)t, n, WHERE);
-        stereo_draw(_device, t, start, n);
+        if (stereo_draw(_device, t, start, n))
+            return D3D_OK;
         const bool text = stereo_near_text(_device, n);
         const HRESULT hr = _device->DrawPrimitive(t, start, n);
         if (text)

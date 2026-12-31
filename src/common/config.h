@@ -66,6 +66,7 @@ namespace hrvr
         bool swap_sticks = false;
         bool move_from_head = true;     // else from the body's heading
         bool room_walk = true;          // real steps move the player
+        bool smooth_walk = true;        // see smooth_walk.h
         // Only the gun hand's grip has a weapon wheel. Else both have.
         bool wheel_gun_hand = false;
         float snap_turn = 0.0f;         // degrees a flick; 0 = smooth
@@ -99,6 +100,7 @@ namespace hrvr
         int dial_place = 0;
         // Over hands, arms and gun even where those are nearer.
         bool dial_on_top = false;
+        int bright_cross = 0;           // high visibility crosshair, see bright_cross.h
         float dial_size = 1.0f;
         float dial_right = 0.0f, dial_up = 0.0f, dial_ahead = 0.0f;
         // On a wrist: from the palm along the arm, out from the back of the

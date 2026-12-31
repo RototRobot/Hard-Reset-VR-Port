@@ -63,6 +63,7 @@ namespace hrvr
         c.player_height = number(L"vr", L"player_height", c.player_height, -1.0f, 1.0f, path);
         c.weapon_scale = number(L"vr", L"weapon_scale", c.weapon_scale, 0.3f, 2.0f, path);
         c.dial_place = (int)number(L"vr", L"dial_place", 0.0f, 0.0f, 2.0f, path);
+        c.bright_cross = (int)number(L"vr", L"bright_crosshair", 0.0f, 0.0f, 4.0f, path);
         c.dial_on_top = GetPrivateProfileIntW(L"vr", L"dial_on_top", 0, path) != 0;
         c.dial_right = number(L"vr", L"dial_right", c.dial_right, -1.0f, 1.0f, path);
         c.dial_up = number(L"vr", L"dial_up", c.dial_up, -1.0f, 1.0f, path);
@@ -121,6 +122,7 @@ namespace hrvr
         }
         c.move_from_head = flag(k, L"move_from_head", c.move_from_head);
         c.room_walk = flag(k, L"room_walk", c.room_walk);
+        c.smooth_walk = flag(k, L"smooth_walk", c.smooth_walk);
         c.wheel_gun_hand = flag(k, L"wheel_gun_hand", c.wheel_gun_hand);
         c.snap_turn = number(k, L"snap_turn", c.snap_turn, 0.0f, 180.0f, path);
         c.turn_speed = number(k, L"turn_speed", c.turn_speed, 10.0f, 720.0f, path);

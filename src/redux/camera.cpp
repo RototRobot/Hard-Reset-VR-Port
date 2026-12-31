@@ -421,6 +421,10 @@ namespace hrvr
             if (said != int(stereo))
                 log("camera: %s", stereo ? "in play, following the head" : "flat screen");
             said = stereo;
+            static bool listed = false;
+            if (stereo && !listed)
+                game_settings_log();
+            listed |= stereo;
         }
     }
 

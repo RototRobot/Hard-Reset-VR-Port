@@ -202,6 +202,11 @@ namespace hrvr
                             "offset %.4f %.4f %.4f", e, v.tan[e][0],
                             v.tan[e][1], v.tan[e][2], v.tan[e][3],
                             v.eye[e][3][0], v.eye[e][3][1], v.eye[e][3][2]);
+                    for (int e = 0; e < 2; ++e)
+                        log("vr: eye %d is turned %.2f right, %.2f up, %.2f over (degrees)", e,
+                            -57.29578f * atan2f(v.eye[e][2][0], v.eye[e][2][2]),
+                            57.29578f * asinf(fmaxf(-1, fminf(1, -v.eye[e][2][1]))),
+                            57.29578f * atan2f(v.eye[e][0][1], v.eye[e][0][0]));
                 }
             }
             VrInput in{};
@@ -483,13 +488,25 @@ namespace hrvr
             }
             ++g_frames;
             g_waited += xr_frame_wait_ms();
+            // An average hides a stutter: the longest, and how many took more
+            // than one turn of the headset and a half.
+            static LARGE_INTEGER before = now;
+            static double longest = 0;
+            static unsigned late = 0;
+            const double took = double(now.QuadPart - before.QuadPart) * 1000.0 /
+                                double(g_qpf.QuadPart);
+            before = now;
+            longest = fmax(longest, took);
+            late += took > 1500.0 / g_hz;
             const double ms = double(now.QuadPart - g_since.QuadPart) * 1000.0 /
                               double(g_qpf.QuadPart);
             if (ms < 10000.0)
                 return;
             log("perf: %.0f fps, %.1f ms a frame, of which %.1f ms waiting for "
-                "the headset", g_frames * 1000.0 / ms, ms / g_frames,
-                g_waited / g_frames);
+                "the headset; longest %.1f ms, %u of %u late", g_frames * 1000.0 / ms,
+                ms / g_frames, g_waited / g_frames, longest, late, g_frames);
+            longest = 0;
+            late = 0;
             g_since = now;
             g_frames = 0;
             g_waited = 0.0;

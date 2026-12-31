@@ -18,6 +18,9 @@ namespace hrvr
     // What the body has already walked, for a body now at `body`: the room's
     // middle is this far behind it.
     void room_walked(const float body[3], float out[2]);
+    // The body's share of all it walked after the head, for smooth_walk.h: what is
+    // shown late of the one has to be shown as late of the other.
+    void room_steps(float out[2]);
 
     // Before a step of the physics: `v` is the speed about to be set, `at` the
     // body's place, `dt` the length of the step, 0 for none. `ground` says

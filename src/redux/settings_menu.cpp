@@ -4,6 +4,7 @@
 
 #include "redux.h"
 #include "../vr/aim_target.h"
+#include "../vr/bright_cross.h"
 #include "../vr/gamepad.h"
 #include "../vr/menu_buttons.h"
 #include "../vr/two_hands.h"
@@ -451,6 +452,9 @@ namespace hrvr
             toggle("Real steps walk", &c.room_walk, kHands, L"room_walk",
                    "Walk in your room and the player walks along. Walls still stop you. "
                    "Off: only the stick walks.");
+            toggle("Smooth walking", &c.smooth_walk, kHands, L"smooth_walk",
+                   "Moves you as smoothly as your headset's refresh rate allows. "
+                   "Off: in the game's own 60 steps a second.");
             ImGui::SeparatorText("Hands");
             toggle("Left-handed", &c.left_handed, kHands, L"left_handed",
                    "The gun, the triggers and the grips change hands. Sticks and "
@@ -637,6 +641,17 @@ namespace hrvr
                        "towards the thumb.");
                 slider("Dial size", &c.wrist_size, 0.3f, 1.2f, "%.2f", kVr,
                        L"wrist_size", "1 = as large as in the view.");
+            }
+            ImGui::SeparatorText("High visibility crosshair");
+            for (int i = 0; i < kCrossLooks; ++i)
+            {
+                if (choice(kCrossNames[i], c.bright_cross == i, i == 0))
+                {
+                    c.bright_cross = i;
+                    save(kVr, L"bright_crosshair", float(i));
+                }
+                tip("Draws the crosshair in a bright colour, thicker and with a "
+                    "dark edge. Off: as the game has it.");
             }
             ImGui::SeparatorText("Messages and hints");
             slider("HUD distance", &c.hud_distance, 0.5f, 8, "%.1f m", kVr, L"hud_distance",

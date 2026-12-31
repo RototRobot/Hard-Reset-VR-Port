@@ -1,5 +1,6 @@
 #include "stereo.h"
 #include "arms.h"
+#include "bright_cross.h"
 #include "gamepad.h"
 #include "placing.h"
 #include "camera.h"
@@ -12,6 +13,7 @@
 #include "vr_session.h"
 #include "window.h"
 #include "shaders/blur_ps.h"
+#include "shaders/cross_ps.h"
 #include "shaders/post_ps.h"
 #include "../re/frame_capture.h"
 #include "../common/config.h"
@@ -999,6 +1001,55 @@ namespace hrvr
             return best;
         }
 
+        IDirect3DPixelShader9* g_cross_shader = nullptr;
+
+        // The crosshair in its high visibility look, instead of the game's.
+        bool bright_cross(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
+                          UINT prims, int kind)
+        {
+            static bool failed = false;
+            if (!g_cross_shader && !failed && FAILED(dev->CreatePixelShader(
+                    (const DWORD*)kCrossShader, &g_cross_shader)))
+            {
+                failed = true;
+                log("stereo: no high visibility crosshair, its shader failed");
+            }
+            if (!g_cross_shader)
+                return false;
+            IDirect3DPixelShader9* was = nullptr;
+            float colour[4];
+            if (FAILED(dev->GetPixelShader(&was)) ||
+                FAILED(dev->GetPixelShaderConstantF(0, colour, 1)))
+            {
+                if (was)
+                    was->Release();
+                return false;
+            }
+            float room[16];
+            hud_matrix(&g_hud_flat[0][0], g_huds[kind], room);
+            dev->SetPixelShader(g_cross_shader);
+            for (const CrossCopy& c : kCrossCopies)
+            {
+                float m[16];
+                memcpy(m, room, sizeof(m));
+                for (int i = 0; i < 4; ++i)
+                {
+                    m[i] += c.x * room[12 + i];
+                    m[4 + i] += c.y * room[12 + i];
+                }
+                dev->SetVertexShaderConstantF(0, m, 4);
+                dev->SetPixelShaderConstantF(0, cross_colour(c.dark), 1);
+                dev->DrawPrimitive(type, start, prims);
+            }
+            // The last was in its own place.
+            g_hud_kind = kind;
+            dev->SetPixelShaderConstantF(0, colour, 1);
+            dev->SetPixelShader(was);
+            if (was)
+                was->Release();
+            return true;
+        }
+
         void log_hud(IDirect3DDevice9* dev, UINT prims, const float* b, int kind)
         {
             static unsigned seen[400];
@@ -1261,15 +1312,16 @@ namespace hrvr
         *v = room;
     }
 
-    void stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
+    bool stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
                      UINT prims)
     {
         if (!g_hud_live)
-            return;
+            return false;
         // Anything not recognised belongs on the panel. A long hint drawn after
         // the crosshair must not stay on the crosshair's matrix.
         float b[4] = {};
         int kind = Panel;
+        bool cross = false;
         const bool known = type == D3DPT_TRIANGLELIST &&
                            prims <= (g_mark_count ? 256u : 64u) &&
                            hud_box(dev, start, prims * 3, b);
@@ -1277,8 +1329,12 @@ namespace hrvr
             ;
         else if (b[0] < -0.97f && b[1] < -0.97f && b[2] > 0.97f && b[3] > 0.97f)
             kind = Full;
-        else if (g_hud_hands && prims <= 64 && is_crosshair(dev, b))
-            kind = Aim;
+        else if (prims <= 64 && is_crosshair(dev, b) &&
+                 (g_hud_hands || (config().bright_cross && camera_in_game())))
+        {
+            cross = true;
+            kind = Aim;             // without hands that is the panel's place
+        }
         else
         {
             const int mark = mark_of(dev, b);
@@ -1290,12 +1346,15 @@ namespace hrvr
                          b[3], kind);
         if (config().hud_log)
             log_hud(dev, prims, b, kind);
+        if (cross && config().bright_cross && bright_cross(dev, type, start, prims, kind))
+            return true;
         if (kind == g_hud_kind)
-            return;
+            return false;
         float room[16];
         hud_matrix(&g_hud_flat[0][0], g_huds[kind], room);
         dev->SetVertexShaderConstantF(0, room, 4);
         g_hud_kind = kind;
+        return false;
     }
 
     // The game writes on things without regard to depth, but never over what
@@ -1522,6 +1581,9 @@ namespace hrvr
         if (g_blur_shader)
             g_blur_shader->Release();
         g_blur_shader = nullptr;
+        if (g_cross_shader)
+            g_cross_shader->Release();
+        g_cross_shader = nullptr;
         if (g_post_shader)
             g_post_shader->Release();
         g_post_shader = nullptr;

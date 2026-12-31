@@ -17,6 +17,7 @@ namespace hrvr
     // --- patch.cpp
     // Where something at this address in GOG's program is in the one running.
     uintptr_t game(uintptr_t gog);
+    void game_settings_log();       // the game's own graphics settings
     // The program is one the addresses are known for.
     bool patch_possible();
     // Sends one `call` of the game's to ours; false, and unchanged, when it

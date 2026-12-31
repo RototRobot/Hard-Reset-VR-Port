@@ -21,6 +21,7 @@ namespace hrvr
         float g_head[2];                // from the room's middle, in the world
         float g_done[2];                // of that walked, before the last step
         float g_step[2];                // and in it
+        float g_all[2];                 // all such steps, whichever way it faced
         float g_start[2], g_moved[2];   // the last step: from where, how far
         float g_asked[2], g_own[2];     // by us, by the game
         float g_dt = 0;                 // while our part is in the speed
@@ -30,7 +31,10 @@ namespace hrvr
         void settle()
         {
             for (int j = 0; j < 2; ++j)
+            {
                 g_done[j] += g_step[j];
+                g_all[j] += g_step[j];
+            }
             memset(g_step, 0, sizeof(g_step));
             memset(g_moved, 0, sizeof(g_moved));
         }
@@ -92,6 +96,12 @@ namespace hrvr
         }
         for (int j = 0; j < 2; ++j)
             out[j] = g_done[j] + k * g_step[j];
+    }
+
+    void room_steps(float out[2])
+    {
+        for (int j = 0; j < 2; ++j)
+            out[j] = g_all[j] + g_step[j];
     }
 
     void room_push(float* v, const float* at, float dt, bool (*ground)(const float*))

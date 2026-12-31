@@ -3,6 +3,7 @@
 // menus, films and loading it is drawn once and hung up as a flat screen.
 
 #include "redux.h"
+#include "../vr/bright_cross.h"
 #include "../vr/gamepad.h"
 #include "../vr/placing.h"
 
@@ -11,6 +12,7 @@
 
 #include <d3d11.h>
 #include <windows.h>
+#include "shaders/cross_ps.h"
 #include "shaders/screen_ps.h"
 #include "shaders/screen_vs.h"
 #include <cmath>
@@ -38,8 +40,10 @@ namespace hrvr
         const uintptr_t kPieceCall = game(0x14014AC4E), kPiece = game(0x14014A660);
         const uintptr_t kCameraBlock = game(0x140145730);     // UpdateGlobalCBCamera
         const uintptr_t kSetBlock = game(0x1403493B0);        // SetConstantBuffer
+        const uintptr_t kSetShader = game(0x140348FC0);       // SetShader
         const size_t kBlock = 0x1282500, kBlockSize = 0x260;
-        const uintptr_t kDriver = game(0x140C88C90);          // GGFXDriver
+        const size_t kPictures = 0xF6B394;      // the textures, 128 bytes each
+        const uintptr_t kDriver = game(0x140C88C90);          // GGFXDriver; +8: the context
         // CRender
         const size_t kViewport = 0, kScreenMode = 0x30, kReadIndex = 0x1280AC4,
                      kFrameState = 0x1280AE0;
@@ -461,6 +465,75 @@ namespace hrvr
             }
         }
 
+        void set_camera(char* self)
+        {
+            ((void (*)(char*, int, int))kCameraBlock)(self, CameraOrtho, 0);
+            ((void (*)(void*, int, const void*, unsigned))kSetBlock)(
+                (void*)kDriver, 0, self + kBlock, kBlockSize);
+        }
+
+        // The crosshair in its high visibility look: all but the last copy.
+        // That one is the game's own drawing, right after this, by when all is
+        // as the game set it but for the shader; it sets that for each piece.
+        void bright_cross(char* self, const char* shader, const char* what, const RenderView& own)
+        {
+            static ID3D11PixelShader* ps = nullptr;
+            static ID3D11Buffer* look = nullptr;
+            static bool failed = false;
+            ID3D11DeviceContext* const c = *(ID3D11DeviceContext**)(kDriver + 8);
+            if (!look && !failed)
+            {
+                ID3D11Device* dev = nullptr;
+                c->GetDevice(&dev);
+                D3D11_BUFFER_DESC b{};
+                b.ByteWidth = 16;
+                b.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+                failed = FAILED(dev->CreatePixelShader(kCrossPs, sizeof(kCrossPs), nullptr, &ps)) ||
+                         FAILED(dev->CreateBuffer(&b, nullptr, &look));
+                dev->Release();
+                if (failed)
+                    log("frame: no high visibility crosshair, its shader failed");
+            }
+            if (failed || *(const unsigned*)(what + 0x34))
+                return;
+            struct { const void* vs; ID3D11PixelShader* ps; } ours = { *(const void* const*)shader, ps };
+            ((void (*)(void*, const void*))kSetShader)((void*)kDriver, &ours);
+            c->PSSetConstantBuffers(13, 1, &look);
+            ID3D11ShaderResourceView* const symbols = *(ID3D11ShaderResourceView**)(
+                self + kPictures + size_t(*(const WORD*)(what + 0x48)) * 128);
+            c->PSSetShaderResources(0, 1, &symbols);
+            c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            const bool indexed = *(void* const*)(self + 0x8C + 0xA0 * *(const WORD*)(what + 0x40) + 0x40) != nullptr;
+            const unsigned first = *(const unsigned*)(what + 0x24), count = *(const unsigned*)(what + 0x30);
+            RenderView& o = ((FrameViews*)(self + kFrameState))->view[CameraOrtho];
+            static RenderView kept;
+            kept = o;
+            for (int n = 0; n < kCrossCount; ++n)
+            {
+                const CrossCopy& k = kCrossCopies[n];
+                o = own;
+                for (int m = 0; m < 3; ++m)
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        float* const row[2] = { o.world_to_screen[m][i], o.camera_to_screen[m][i] };
+                        for (float* const r : row)
+                        {
+                            r[0] += k.x * r[3];
+                            r[1] += k.y * r[3];
+                        }
+                    }
+                set_camera(self);
+                c->UpdateSubresource(look, 0, nullptr, cross_colour(k.dark), 0, 0);
+                if (n == kCrossCount - 1)
+                    break;
+                if (indexed)
+                    c->DrawIndexed(count, *(const unsigned*)(what + 0x2C), first);
+                else
+                    c->Draw(count, first);
+            }
+            o = kept;
+        }
+
         void piece(char* self, char* list, const char* shader, const char* what, void* params)
         {
             const int group = *(const int*)(what + 0x1C);
@@ -473,13 +546,15 @@ namespace hrvr
                 if (config().hud_log)
                     log_piece(self, what, known, b);
                 int place = whole ? Whole : Panel;
-                if (g_hands && known && !whole)
+                bool cross = false;
+                if ((g_hands || camera_playing()) && known && !whole)
                 {
                     // Text has corners of its own, half as large.
                     const bool symbol = *(const unsigned*)(self + 0x8C + 0x60 +
                         0xA0 * *(const WORD*)(what + 0x40)) == 48;
-                    const int mark = symbol ? mark_of(b) : -1;
-                    place = is_crosshair(b, symbol) ? Aim : mark >= 0 ? Marks + mark : Panel;
+                    const int mark = symbol && g_hands ? mark_of(b) : -1;
+                    cross = is_crosshair(b, symbol);
+                    place = cross && g_hands ? Aim : mark >= 0 ? Marks + mark : Panel;
                 }
                 if (place != g_place_set)
                 {
@@ -489,9 +564,7 @@ namespace hrvr
                     if (place != Panel)
                         o = place == Whole ? g_whole : place == Aim ? g_cross
                                                                     : g_mark[place - Marks];
-                    ((void (*)(char*, int, int))kCameraBlock)(self, CameraOrtho, 0);
-                    ((void (*)(void*, int, const void*, unsigned))kSetBlock)(
-                        (void*)kDriver, 0, self + kBlock, kBlockSize);
+                    set_camera(self);
                     o = panel;
                     g_place_set = place;
                 }
@@ -500,6 +573,14 @@ namespace hrvr
                 memcpy(cut, what + 0x64, sizeof(cut));
                 move_cut(cut, g_to_eye[place]);
                 ((void (*)(void*, const int*))kSetCut)((void*)kDriver, cut);
+                if (cross && config().bright_cross)
+                {
+                    ((void (*)(char*, char*, const char*, const char*, void*))kPiece)(
+                        self, list, shader, what, params);
+                    bright_cross(self, shader, what, place == Aim ? g_cross :
+                                 ((FrameViews*)(self + kFrameState))->view[CameraOrtho]);
+                    return;
+                }
             }
             dial_piece(shader, what);
             ((void (*)(char*, char*, const char*, const char*, void*))kPiece)(

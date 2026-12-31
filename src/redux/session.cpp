@@ -214,6 +214,11 @@ namespace hrvr
                     log("vr: eye %d tangents L%.3f R%.3f D%.3f U%.3f, offset %.4f %.4f %.4f",
                         e, v.tan[e][0], v.tan[e][1], v.tan[e][2], v.tan[e][3],
                         v.eye[e][3][0], v.eye[e][3][1], v.eye[e][3][2]);
+                for (int e = 0; !said && e < 2; ++e)
+                    log("vr: eye %d is turned %.2f right, %.2f up, %.2f over (degrees)", e,
+                        -57.29578f * atan2f(v.eye[e][2][0], v.eye[e][2][2]),
+                        57.29578f * asinf(fmaxf(-1, fminf(1, -v.eye[e][2][1]))),
+                        57.29578f * atan2f(v.eye[e][0][1], v.eye[e][0][0]));
                 said = true;
             }
             two_hands_frame(v, pad_buttons());
@@ -332,11 +337,27 @@ namespace hrvr
             static double waited = 0;
             ++frames;
             waited += g_ready ? xr_frame_wait_ms() : 0;
+            // An average hides a stutter: the longest, and how many took more
+            // than one turn of the headset and a half.
+            LARGE_INTEGER freq{}, now{};
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&now);
+            static LARGE_INTEGER before = now;
+            static double longest = 0;
+            static unsigned late = 0;
+            const double took = double(now.QuadPart - before.QuadPart) * 1000.0 /
+                                double(freq.QuadPart);
+            before = now;
+            longest = fmax(longest, took);
+            late += took > 1500.0 / g_hz;
             const ULONGLONG ms = GetTickCount64() - since;
             if (ms < 10000)
                 return;
-            log("perf: %.0f fps, %.1f ms a frame, of which %.1f ms waiting for the headset",
-                frames * 1000.0 / ms, double(ms) / frames, waited / frames);
+            log("perf: %.0f fps, %.1f ms a frame, of which %.1f ms waiting for the headset; "
+                "longest %.1f ms, %u of %u late", frames * 1000.0 / ms, double(ms) / frames,
+                waited / frames, longest, late, frames);
+            longest = 0;
+            late = 0;
             since += ms;
             frames = 0;
             waited = 0;

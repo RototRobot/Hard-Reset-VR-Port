@@ -27,7 +27,8 @@ namespace hrvr
     void stereo_mesh(IDirect3DDevice9* dev);
     // Before DrawPrimitive on the real device: puts full-screen effects and
     // the crosshair where they belong.
-    void stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
+    // True: it has drawn it itself.
+    bool stereo_draw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT start,
                      UINT prims);
     // Around DrawPrimitive: the writing on the dial at the player's hand.
     bool stereo_near_text(IDirect3DDevice9* dev, UINT prims);

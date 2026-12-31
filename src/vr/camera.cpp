@@ -7,6 +7,8 @@
 #include "../common/log.h"
 
 #include <windows.h>
+
+#include <cstdio>
 #include <intrin.h>
 
 namespace hrvr
@@ -158,6 +160,25 @@ namespace hrvr
             return true;
         }
 
+        // The game's own graphics settings: whoever reports a stutter or a
+        // fault in the picture has them set some way or other.
+        void log_settings()
+        {
+            const struct { const char* name; uintptr_t at; } vars[] = {
+                { "r_vsync", 0x00DD1058 }, { "r_tripple_buffering", 0x00DD10B0 },
+                { "r_fxaa", 0x00DD2D38 }, { "r_aa_quality", 0x00DD2DE8 },
+                { "r_fsaa", 0x00DD2D90 }, { "r_quality_lighting", 0x00DD2FA0 },
+                { "r_shadows", 0x00DD3B10 }, { "r_shadows_quality", 0x00DD3B68 },
+                { "r_shadows_res", 0x00DD3BC0 }, { "r_shadows_filtering", 0x00DD3C18 },
+                { "r_particle_quality", 0x00DD14D0 }, { "g_physics_quality", 0x00DD70B0 },
+                { "p_fps", 0x00DD41F0 } };
+            char line[600] = "";
+            for (const auto& v : vars)
+                sprintf_s(line + strlen(line), sizeof(line) - strlen(line), " %s %g", v.name,
+                          *(const float*)(v.at + 0x44));
+            log("game settings:%s", line);
+        }
+
         void __fastcall update(BYTE* cam, void*)
         {
             // An update without a snapshot since: put the camera back first.
@@ -170,6 +191,10 @@ namespace hrvr
             if (main && every && ++n % every == 0)
                 ((void(__cdecl*)())kDrawFrame)();
             const bool playing = main && camera_in_game() && !*kLoading;
+            static bool listed = false;
+            if (playing && !listed)
+                log_settings();
+            listed |= playing;
             if (playing)
                 hands_before_camera(cam);
             ((void(__fastcall*)(BYTE*, void*))kUpdate)(cam, nullptr);

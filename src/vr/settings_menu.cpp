@@ -607,7 +607,7 @@ namespace hrvr
             slider("Sharpening", &c.sharpening, 0, 1, "%.2f", kVr, L"sharpening",
                    "Brings out fine detail. 0 = off. Too much makes edges shimmer.");
             slider("World scale", &c.world_scale, 0.5f, 2, "%.2f", kVr, L"world_scale",
-                   "Higher makes the world look smaller. You stay as tall as you are.");
+                   "Higher makes the world look smaller. You, your body and your gun stay as large as they are.");
             slider("Player height", &c.player_height, -0.6f, 0.6f, "%+.2f m", kVr,
                    L"player_height", "Lifts or lowers your eyes, whatever the world scale.");
             slider("Weapon scale", &c.weapon_scale, 0.5f, 1.5f, "%.2f", kVr, L"weapon_scale",

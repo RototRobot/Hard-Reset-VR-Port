@@ -123,6 +123,7 @@ namespace hrvr
     // the same, unless they have an angle of their own. The barrel's start
     // stays where it is.
     void shot_pose(const Mat hand, Mat out);
+    bool hands_body(const char* mesh);  // the player's own, with the hands on
     bool hands_sheath(const char* mesh);    // the katana's, on the player's back
 
     // --- body.cpp: the player's own body, by the `body` setting

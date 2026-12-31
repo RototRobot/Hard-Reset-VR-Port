@@ -486,6 +486,9 @@ namespace hrvr
                 for (int j = 0; j < 3; ++j)
                     m[3][j] *= third_scale();
             }
+            else
+                for (int j = 0; j < 3; ++j)
+                    m[3][j] *= config().world_scale;
             mul(m, upright, want);
             set_node(g_gauge, want, g_virtual);
         }
@@ -504,7 +507,8 @@ namespace hrvr
             const Config& c = config();
             if (g_third)
                 return i == g_scaled ? 1.0f : c.dial_size * third_scale();
-            return i == g_scaled ? c.weapon_scale : c.dial_place ? c.wrist_size : c.dial_size;
+            return i == g_scaled ? c.weapon_size()
+                                 : (c.dial_place ? c.wrist_size : c.dial_size) * c.world_scale;
         }
 
         bool ours(unsigned i) { return i != ~0u && (i == g_sized || i == g_scaled); }
@@ -764,7 +768,7 @@ namespace hrvr
             {
                 p.moved[j] = 0;
                 for (int i = 0; !g_sword && i < 3; ++i)
-                    p.moved[j] += by[i] * config().weapon_scale * hand[i][j];
+                    p.moved[j] += by[i] * config().weapon_size() * hand[i][j];
             }
             p.heading = g_heading;
             p.dt = dt;
@@ -811,7 +815,7 @@ namespace hrvr
             float tip[3], d = 0;
             for (int j = 0; j < 3; ++j)
             {
-                tip[j] = h[3][j] + 0.9f * config().weapon_scale * (sinf(a) * h[1][j] - cosf(a) * h[2][j]);
+                tip[j] = h[3][j] + 0.9f * config().weapon_size() * (sinf(a) * h[1][j] - cosf(a) * h[2][j]);
                 d += (tip[j] - last[j]) * (tip[j] - last[j]);
             }
             memcpy(last, tip, sizeof(last));
@@ -975,7 +979,7 @@ namespace hrvr
             {
                 out[j] = g_virtual[3][j];
                 for (int i = 0; i < 3; ++i)
-                    out[j] += (g_hold[i] - by[i] + (kBarrel[i] + by[i]) * config().weapon_scale) *
+                    out[j] += (g_hold[i] - by[i] + (kBarrel[i] + by[i]) * config().weapon_size()) *
                               g_virtual[i][j];
             }
         }
@@ -1590,7 +1594,7 @@ namespace hrvr
         float by[3];
         moved(by);
         for (int j = 0; j < 3; ++j)
-            out[j] = hand[3][j] + config().weapon_scale * (
+            out[j] = hand[3][j] + config().weapon_size() * (
                      (kBarrel[0] + by[0]) * hand[0][j] +
                      (kBarrel[2] + by[2] + above) * hand[1][j] -
                      (ahead - kBarrelStart + kBarrel[1] + by[1]) * hand[2][j]);
@@ -1615,6 +1619,11 @@ namespace hrvr
     bool hands_on() { return g_on && g_have_heading; }
 
     bool hands_sword() { return g_on && g_sword; }
+
+    bool hands_body(const char* mesh)
+    {
+        return g_on && *(const unsigned*)(mesh + kNode) == g_body;
+    }
 
     // Drawing the sword waves its sheath about before the player's face, and
     // the body it hangs on turns with the hand.

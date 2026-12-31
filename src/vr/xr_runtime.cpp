@@ -708,8 +708,13 @@ namespace hrvr
     const char* oxr_system_name() { return g_system_name; }
     bool oxr_menu_lost()
     {
+        // Some starts it calls the same controllers Touch, and their menu
+        // buttons are lost all the same: then the headset's name tells.
         return g_steamvr && (g_controller[0] == XrControllerHpReverb ||
-                             g_controller[1] == XrControllerHpReverb);
+                             g_controller[1] == XrControllerHpReverb ||
+                             ((g_controller[0] == XrControllerTouch ||
+                               g_controller[1] == XrControllerTouch) &&
+                              strstr(g_system_name, "Mixed Reality")));
     }
 
     bool oxr_instance_init()

@@ -74,7 +74,7 @@ namespace hrvr
         Mat m;
         vr_aim_turn(point, up, right, m);
         for (int j = 0; j < 3; ++j)
-            m[3][j] = palm[j] - config().weapon_scale *
+            m[3][j] = palm[j] - config().weapon_size() *
                       (at[0] * m[0][j] - at[1] * m[2][j] + at[2] * m[1][j]);
         memcpy(out, m, sizeof(m));
     }

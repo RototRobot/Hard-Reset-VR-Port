@@ -217,9 +217,9 @@ your eyes or lying flat like a watch. Hands, arms and gun cover it when they are
 **Walking in your room** walks in the game too, on top of the stick. Walls still stop you, and you do not step off a high
 edge by leaning over it. Off under Controls in VR settings: Real steps walk.
 
-**World scale and height** are separate: World scale changes how big the world looks, Player height lifts or lowers your
-eyes. Weapon scale is for the gun in your hand alone. Menus and the PDA open where you are looking. In the
-original game, guns you do not have yet are grey in the weapon wheel.
+**World scale and height** are separate: World scale changes how big the world looks, while your body, gun and dial
+stay the same size. Player height lifts or lowers your eyes. Weapon scale is for the gun in your hand alone. Menus and
+the PDA open where you are looking. In the original game, guns you do not have yet are grey in the weapon wheel.
 
 VR settings also has left-handed play, snap turning, the gun's angle and place, two-handed hold, HUD, render scale, vignette and the sprint blur.
 Everything is saved in `hrvr.ini`, which has more.

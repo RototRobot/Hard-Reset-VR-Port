@@ -104,7 +104,7 @@ namespace hrvr
         bool g_dying = false, g_dead = false;
         DWORD g_dying_at = 0;
 
-        float gun_scale() { return g_third ? 1.0f : config().weapon_scale; }
+        float gun_scale() { return g_third ? 1.0f : config().weapon_size(); }
 
         float wrap(float a)
         {
@@ -357,6 +357,9 @@ namespace hrvr
                 for (int j = 0; j < 3; ++j)
                     m[3][j] *= third_scale();
             }
+            else
+                for (int j = 0; j < 3; ++j)
+                    m[3][j] *= config().world_scale;
             mul(m, upright, want);
             rigid_inverse(gun, inv);
             mul(want, inv, m);
@@ -436,7 +439,8 @@ namespace hrvr
             const bool gun = i == g_scaled;
             const float s = gun ? gun_scale()
                 : g_third ? config().dial_size * third_scale()
-                : config().dial_place ? config().wrist_size : config().dial_size;
+                : (config().dial_place ? config().wrist_size : config().dial_size) *
+                  config().world_scale;
             float* const to = (float*)node(i);
             float* const back = to + 16;
             for (int r = 0; r < 3; ++r)
@@ -1201,7 +1205,7 @@ namespace hrvr
     {
         const Config& c = config();
         for (int j = 0; j < 3; ++j)
-            out[j] = hand[3][j] + c.weapon_scale * (
+            out[j] = hand[3][j] + c.weapon_size() * (
                      (kBarrel[0] - c.gun_x) * hand[0][j] +
                      (kBarrel[2] + above - c.gun_z) * hand[1][j] -
                      (ahead - c.gun_y) * hand[2][j]);

@@ -49,6 +49,7 @@ namespace hrvr
         alignas(16) Mat g_ref[kMost];   // at rest, to the parent
         alignas(16) Mat g_from[kMost];  // as animated, to the model
         Mat g_to[kMost];                // as shown, to the world
+        float g_size = 1;               // the world's scale: the body stays the player's size
         float g_shown[kMost * 12], g_cast[kMost * 12];
         unsigned short g_shown_buffer = 0, g_cast_buffer = 0, g_visible[16];
         int g_visible_count = 0;
@@ -166,11 +167,13 @@ namespace hrvr
         {
             const char* const res = *(const char* const*)(entity + kRes);
             const char* const bind = *(const char* const*)(res + kResBind);
-            Mat m;
+            Mat own = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } }, m;
             if (bind && i < *(const int*)(res + kResBindCount))
-                mul(*(const Mat*)(bind + i * sizeof(Mat)), g_to[i], m);
-            else
-                memcpy(m, g_to[i], sizeof(m));
+                memcpy(own, bind + i * sizeof(Mat), sizeof(own));
+            for (int r = 0; r < 4; ++r)
+                for (int j = 0; j < 3; ++j)
+                    own[r][j] *= g_size;
+            mul(own, g_to[i], m);
             for (int j = 0; j < 3; ++j)
                 for (int r = 0; r < 4; ++r)
                     out[j * 4 + r] = m[r][j];
@@ -284,6 +287,19 @@ namespace hrvr
                 grip[r][0] = -grip[r][0];
         }
 
+        // The bones that far apart, now that the weapon's grip is known.
+        static Mat ref[kMost];
+        g_size = scale;
+        for (int i = 0; i < g_bones; ++i)
+        {
+            memcpy(ref[i], g_ref[i], sizeof(Mat));
+            for (int j = 0; j < 3; ++j)
+            {
+                ref[i][3][j] *= scale;
+                g_from[i][3][j] *= scale;
+            }
+        }
+
         // The body faces where the head does, but not with each glance.
         Mat flat;
         camera_level(p.head, flat);
@@ -317,7 +333,7 @@ namespace hrvr
             if (up[i] < 0)
                 memcpy(still[i], g_from[i], sizeof(Mat));
             else if (g_part[i] == Upright)
-                mul(g_ref[i], still[up[i]], still[i]);
+                mul(ref[i], still[up[i]], still[i]);
             else
                 carry(g_from[i], g_from[up[i]], still[up[i]], still[i]);
         }
@@ -344,7 +360,7 @@ namespace hrvr
                 mul(grip, p.weapon, g_to[hand]);
                 for (int j = 0; j < 3; ++j)
                     g_to[hand][3][j] = p.grip[j] - p.moved[j] + (g_to[hand][3][j] - p.grip[j]) *
-                                                       config().weapon_scale;
+                                                       config().weapon_size();
             }
             else if (p.palm_ok[s])
                 empty_hand(s, p.palm[s], config().hand_lean, scale, g_to[hand]);
@@ -366,7 +382,7 @@ namespace hrvr
             {
                 const float press = two_hands_grip() ? 0.8f : g_part[i] == Index
                                         ? in.trigger[s] : in.squeeze[s];
-                blend(g_ref[i], rel, g_part[i] == Thumb ? 0.4f : 0.2f + 0.8f * press, rel);
+                blend(ref[i], rel, g_part[i] == Thumb ? 0.4f : 0.2f + 0.8f * press, rel);
             }
             mul(rel, g_to[up[i]], g_to[i]);
         }

@@ -227,7 +227,8 @@ namespace hrvr
             return ok;
         }
 
-        // The world can be larger than life, and the player's body with it.
+        // In first person the body is as large as the player, whatever the
+        // world's scale: it has that scale too.
         void resize(float size)
         {
             for (int i = 0; i < g_bones && size != g_size; ++i)
@@ -726,7 +727,7 @@ namespace hrvr
             return;
         }
         const float scale = config().world_scale;
-        resize(mode == Whole && !held.third ? scale : 1.0f);
+        resize(held.third ? 1.0f : scale);
         const int gun = config().left_handed ? 0 : 1;
         Mat head, flat;
         mul(v.head, base, head);

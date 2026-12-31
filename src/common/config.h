@@ -27,6 +27,8 @@ namespace hrvr
         float world_scale = 1.0f;       // game units per real metre
         float player_height = 0.0f;     // metres taller than the game has you
         float weapon_scale = 1.0f;      // about the hand that holds it
+        // In the player's own hand: as large to them whatever the world's scale.
+        float weapon_size() const { return weapon_scale * world_scale; }
         // 0 = first person, 1 = over the shoulder, 2 = a board on a table.
         int view = 0;
         float shoulder_distance = 1.6f, shoulder_height = 0.15f, shoulder_side = 0.45f;

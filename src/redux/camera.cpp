@@ -324,6 +324,9 @@ namespace hrvr
         // anywhere but between its eyes; a real head leans back into it.
         bool own_body(const char* mesh)
         {
+            // By its place a large gun held low would be taken for it.
+            if (g_hands)
+                return hands_body(mesh);
             const char* const cam = *kWorld ? *(char**)(*kWorld + kCamera) : nullptr;
             if (!cam || !*kNodes)
                 return false;
